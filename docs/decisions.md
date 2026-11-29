@@ -114,6 +114,11 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 - Tercera entrada regla para la metainformación
 - Tareas sin pareja registradas en attributes
 
+### D28. BIMP como componente
+- El éxito se decide por el contenido del CSV: el motor devuelve código 0 en todos sus fallos
+- Tres correcciones al original comprobadas con el motor real (casos, nombres de distribución, errores propagados)
+- Java 8 sin Xvfb
+
 ## Abiertas
 
 | Tema | Se decide en |
@@ -131,3 +136,4 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 | Tiempo parada de Contenedores | Tiempo de espera de parada de los contenedores de entrenamiento (docker stop), paso 6.8 |
 | Simod | Simod como usuario sin privilegios |
 | Permisos en las Imagenes Docker | Usuario común (uid fijo) en todas las imágenes de componentes; hoy Simod, Prosimos y Merger corren como root |
+| Parámetros BIMP | Equivalencia numérica de los parámetros de distribución Prosimos→BIMP, sin verifica |

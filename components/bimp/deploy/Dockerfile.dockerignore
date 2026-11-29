@@ -1,0 +1,7 @@
+# Entran al contexto: shared/, components/ y solo el .jar de BIMP de legacy/.
+*
+!shared
+!components
+!legacy/DeclarativeProcessSimulation/GenerativeLSTM/external_tools/bimp/qbp-simulator-engine.jar
+**/__pycache__
+**/*.pyc

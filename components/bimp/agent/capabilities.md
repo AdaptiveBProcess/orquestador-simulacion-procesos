@@ -1,38 +1,37 @@
 # Componente: BIMP
 
-**Propósito:** simular el modelo con BIMP (simulador QBP en Java) y producir un log de simulación.
+**Propósito:** simular el modelo TO-BE fusionado con el motor de BIMP (QBP Simulator).
 **Tarea:** `bimp.simular`
-**Código original que envuelve:** `bimp_parser.embed_qbp_simulation` (paso "embed simulation") y `run_bimp_docker`, con el jar `GenerativeLSTM/external_tools/bimp/qbp-simulator-engine.jar`.
+**Herramienta:** `java -jar qbp-simulator-engine.jar <bpmn> -csv <csv>`, como subproceso dentro del contenedor.
 
 ## Entradas
-- `declarative.simulation_model` escenario TO-BE (BPMN).
-- `declarative.merged_model`.
+- `modelo`: `declarative.simulation_model` del escenario TO-BE (un solo `.bpmn`).
+- `fusionado`: `declarative.merged_model` (un solo `.json`).
 
-## Pasos internos
-1. Incrusta los parámetros de simulación en el BPMN: produce `declarative.bimp_model` (`*_bimp_version.bpmn`).
-2. Ejecuta el simulador en un contenedor Java 8.
+## Parámetros (defecto)
+- `total_cases` (20): casos a simular. El original dejaba 0, que no simula nada.
+- `exclusive` (true): un solo recurso por tarea, como el original; hace la simulación menos realista.
+- `normalizar_distribuciones` (true): traduce los nombres de distribución de Prosimos a los de BIMP.
+- `timeout_segundos` (1800) y `conservar_parcial` (true).
 
-## Parámetros
-- Ninguno por ahora.
+## Pasos
+1. Incrusta la información de simulación en el BPMN (`<modelo>_bimp_version.bpmn`).
+2. Ejecuta el motor (`<modelo>_bimp_log.csv`).
 
 ## Salidas
-- `declarative.bimp_model`.
-- `declarative.simulation_result` (`*_bimp_log.csv`).
+- `modelo_bimp`: `declarative.bimp_model`. `attributes` registra `exclusive` y la distribución de llegadas leída y escrita.
+- `resultado`: `declarative.simulation_result`. `attributes` lleva `tool`, `model_name`, `total_cases`, `cases_simulated` y `rows`.
 
-## Precondiciones
-- Las rutas que ve el contenedor las define el contrato (rutas Linux dentro del contenedor), no el sistema anfitrión.
+## Verificación del éxito
+El motor devuelve código 0 aunque falle. El éxito se decide por el CSV: sin CSV, `missing_output`; solo cabecera, `empty_output`. Código distinto de 0: `bimp_failed`. Tiempo límite: `timeout`. Error al preparar el BPMN: `embed_failed`.
 
-## Recursos
-- Docker con la imagen `java8-xvfb` (base `eclipse-temurin:8-jdk-jammy`). El jar viene del submódulo (`external_tools/`, unos 310 MB en total).
-
-## Notas de la línea base: fallo conocido
-- El contenedor recibió una ruta de Windows (barras invertidas, relativa) y respondió "does not exist"; el código imprimió "successfully executed" porque Java devolvió 0, y no se generó `*_bimp_log.csv`.
-- Al extraer BIMP, el éxito se verifica por la existencia de `*_bimp_log.csv`.
+## Límites conocidos
+- Los parámetros de las distribuciones se copian como en el original; su equivalencia numérica con Prosimos no está verificada.
+- Las duraciones de las tareas son fijas (60 s), como en el original.
 
 ## Despliegue
 - **Versión del contrato:** v0.
-- **Imagen:** parte de `eclipse-temurin:8-jdk-jammy` con Xvfb (construida a partir de `docs/example/java_docker_image` del repo original).
-- **Toma de `legacy/`:** el jar `GenerativeLSTM/external_tools/bimp/qbp-simulator-engine.jar` (solo ese archivo) y la lógica de `bimp_parser`.
-- **Parches:** ninguno.
-- **Nota:** las rutas dentro del contenedor las define el contrato, lo que debería eliminar el fallo de la línea base.
-- La imagen no trae Python; se instalará para el cascarón (paso 7).
+- **Imagen:** `eclipse-temurin:8-jdk-jammy` con Python 3 instalado. Exige Java 8: con Java 21 el motor falla por falta de JAXB.
+- **Toma de `legacy/`:** solo `external_tools/bimp/qbp-simulator-engine.jar`, y la función de preparación del BPMN, copiada.
+- **Variable:** `ORQ_BIMP_COMMAND` (por defecto `java -Djava.awt.headless=true -jar /opt/bimp/qbp-simulator-engine.jar`).
+- **Recursos:** 1 tarea simultánea. Corre como root, por el volumen compartido.
