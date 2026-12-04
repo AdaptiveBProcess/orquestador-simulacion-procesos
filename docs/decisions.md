@@ -119,6 +119,12 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 - Tres correcciones al original comprobadas con el motor real (casos, nombres de distribución, errores propagados)
 - Java 8 sin Xvfb
 
+### D29. Declarative y la librería de reglas
+- Reescrita en Python puro, idéntica al original (verificado) y 4-5 veces más rápida
+- `validar_regla` produce el artefacto de reglas a partir del texto
+- No cumplir la meta es un resultado, no un fallo
+- Nuevo tipo declarative.rule_report
+
 ## Abiertas
 
 | Tema | Se decide en |

@@ -41,6 +41,7 @@ Un artefacto es **una carpeta** que conserva nombres y subcarpetas (el paquete d
 | `declarative.bimp_model` | No | **Sí** | No |
 | `declarative.simulation_result` | No | **Sí** | No |
 | `example.*` | No | No | No |
+| `declarative.rule_report` | No | **Sí** | No
 
 - `scenario`: `AS-IS` o `TO-BE`.
 - `rule.kind`: tipo de regla (en la línea base, `directly`); `rule.path`: la regla tal como está escrita; `rule.variation`: la variación (en la línea base, `=1`).

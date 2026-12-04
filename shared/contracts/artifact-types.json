@@ -10,6 +10,12 @@
     "TO-BE"
   ],
   "types": {
+    "declarative.rule_report": {
+      "log_name": "required", 
+      "scenario": "forbidden", 
+      "rule": "required", 
+      "variant": "forbidden"
+    },
     "declarative.event_log": {
       "log_name": "required",
       "scenario": "forbidden",

@@ -1,32 +1,20 @@
 # Componente: Declarative
 
-**Propósito:** recibir, validar y explicar reglas declarativas. Es la cara conversacional de las reglas; la evaluación dentro de la generación vive en `shared/declarative_rules` y la usa el Predictor.
-**Tareas:** `declarative.validar_regla`, `declarative.explicar_resultado`
-**Código original que envuelve:** `traces_evaluation` (`extract_rules`, `evaluate_condition_list`, `GenerateStats`).
+**Propósito:** recibir, validar y explicar reglas declarativas. Es la cara conversacional de `shared/declarative_rules`.
 
-## Entradas
-- Texto de la regla (en el original, `rules.ini` con `path` y `variation`).
-- Actividades del modelo (están en `model_parameters.json`, dentro de `declarative.model_package`).
+## Tarea `declarative.validar_regla`
+- **Entradas:** `log` (`declarative.event_log`, opcional).
+- **Parámetros:** `path` (obligatorio: `A >> B`, `A >> * >> B`, `A` o `^A`), `variation` (`=1`), `log_name` (si no se entrega el log), `columna_caso`, `columna_actividad`, `columna_inicio`.
+- **Salida:** `regla` (`declarative.rules`): `rules.ini` y metadatos de regla. `attributes` lleva la descripción en español, las actividades y, si hay log, los casos originales que cumplen y la meta.
+- **Precondiciones:** regla bien formada; variación válida; con log, las actividades existen (con sugerencia) y las columnas están; la variación `+x`/`-x` exige el log; la meta debe quedar entre 0 y 100 %.
 
-## Parámetros
-- Tipo de regla (en la línea base: "directly").
-- Variación (en la línea base: `=1`, meta de cumplimiento del 100 %; el primer carácter indica el operador).
-
-## Salidas
-- `declarative.rules` validado.
-- Avisos (actividad inexistente, meta inalcanzable, etc.).
-
-## Precondiciones
-- Una sola regla por corrida (límite del original).
-
-## Recursos
-- Ligero (pandas, networkx). Sin TensorFlow.
-
-## Regla de la línea base
-`Send Request for Quotation to Supplier >> Analyze Request for Quotation`, variación `=1`.
+## Tarea `declarative.explicar_resultado`
+- **Entradas:** `regla` (`declarative.rules`), `generado` (`declarative.generated_log`), `log` (`declarative.event_log`, opcional).
+- **Parámetros:** `tolerancia` (0.05, margen relativo sobre la meta), y las tres columnas.
+- **Salida:** `informe` (`declarative.rule_report`): `rule_report.json` y `rule_report.txt`. `attributes`: `casos`, `casos_que_cumplen`, `proporcion`, `meta`, `meta_cumplida`.
+- **No cumplir la meta no es un fallo:** la tarea termina `exitosa` con `meta_cumplida: false`.
 
 ## Despliegue
 - **Versión del contrato:** v0.
-- **Imagen:** Python ligero (pandas, networkx). Sin TensorFlow.
-- **Toma de `legacy/`:** solo `support_modules/traces_evaluation.py` como origen de `shared/declarative_rules`; no queda como dependencia en tiempo de ejecución.
-- **Parches:** ninguno.
+- **Imagen:** `python:3.11-slim`, sin dependencias. Corre como root (volumen compartido).
+- **Toma de `legacy/`:** nada en tiempo de ejecución; la lógica está reescrita y verificada contra el original.

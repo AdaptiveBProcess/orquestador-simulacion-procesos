@@ -32,6 +32,7 @@ La información a detalle del artefacto se puede encontrar en artifact-metadata.
 | `declarative.merged_model` | `*_merged.json` | Merger | Prosimos, BIMP |
 | `declarative.bimp_model` | `*_bimp_version.bpmn` | BIMP | BIMP |
 | `declarative.simulation_result` | `*_prosimos_log.csv`, `*_prosimos_stats.csv`, `simulation_warnings.txt`; `*_bimp_log.csv` | Prosimos, BIMP | Analytics, Chat |
+| `declarative.rule_report` | `rule_report.json`, `rule_report.txt` | Declarative | Chat, Analytics |
 
 ### Ajuste respecto al borrador del paso 3
 
