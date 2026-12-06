@@ -1,0 +1,11 @@
+# Entran al contexto: shared/, components/, GenerativeLSTM (sin sus carpetas pesadas) y xes_writer.py.
+*
+!shared
+!components
+!legacy/DeclarativeProcessSimulation/GenerativeLSTM
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/external_tools
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/input_files
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/tests
+!legacy/DeclarativeProcessSimulation/support_modules/xes_writer.py
+**/__pycache__
+**/*.pyc

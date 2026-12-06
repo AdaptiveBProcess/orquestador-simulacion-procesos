@@ -1,0 +1,5 @@
+# Impiden que una dependencia (p. ej. pm4py) suba NumPy a 2.x o cambie pandas.
+numpy==1.26.4
+ml_dtypes==0.5.1
+pandas==2.2.3
+setuptools<81
