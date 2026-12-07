@@ -1,0 +1,10 @@
+# Entran al contexto solo el runtime compartido, el componente y el código legacy necesario.
+*
+!shared
+!components
+!legacy/DeclarativeProcessSimulation/GenerativeLSTM
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/external_tools
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/input_files
+legacy/DeclarativeProcessSimulation/GenerativeLSTM/tests
+**/__pycache__
+**/*.pyc

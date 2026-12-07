@@ -1,1 +1,22 @@
-Define cómo se construye y se ejecuta el componente trainer: entorno con versiones fijadas, imagen, insumos que toma de `legacy/` y parches que aplica (ver `docs/baseline/`). La imagen es la herramienta: no usa Docker dentro de Docker. La sección "Despliegue" de `../agent/capabilities.md` es la fuente de lo que va aquí.
+# Despliegue de Trainer
+
+La imagen se construye desde la raíz del repositorio con este directorio como
+definición de despliegue. Usa Python 3.9.18, TensorFlow CPU 2.20.0 y las
+dependencias fijadas en `requirements.txt`/`constraints.txt`. El paquete externo
+`support_modules` se instala desde el commit fijado en el Dockerfile, sin
+reinstalar sus dependencias transitivas.
+
+Se copia únicamente `GenerativeLSTM`; `assemble_legacy.py` excluye `input_files`,
+`external_tools`, `tests` y archivos generados. No se parchea el código legacy.
+La imagen corre como el usuario sin privilegios `app` (UID 10001, como los
+servicios de ejemplo), expone el servicio del componente en el puerto 8000 y usa
+`/data/store` como almacén local compartido. También crea como escribible para
+`app` `GenerativeLSTM/output_files`, que el callback original usa para guardar
+los tiempos de entrenamiento.
+
+Variables opcionales:
+
+- `ORQ_TRAINER_LEGACY`: ubicación del código preparado (por defecto `/opt/legacy`).
+- `ORQ_TRAINER_PYTHON`: intérprete del proceso de entrenamiento (por defecto el
+  del servicio).
+- `ORQ_STORE_PATH`: respaldo local de artefactos (por defecto `/data/store`).

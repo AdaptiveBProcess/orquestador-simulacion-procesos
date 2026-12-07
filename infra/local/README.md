@@ -1,11 +1,12 @@
 # Composición local
 
-Levanta los dos servicios de ejemplo (`shared/runtime/examples/`) como contenedores separados que comparten solo un volumen con el almacén de artefactos. Es el cierre del paso 6: dos componentes en entornos distintos que se comunican por el contrato.
+Levanta los servicios como contenedores separados que comparten solo un volumen con el almacén de artefactos. Los componentes se comunican por el contrato.
 
 | Servicio | Puerto en tu equipo | Comando dentro del contenedor |
 |---|---|---|
 | `producer` | `127.0.0.1:8001` | `python -m shared.runtime.examples.producer` |
 | `consumer` | `127.0.0.1:8002` | `python -m shared.runtime.examples.consumer` |
+| `trainer` | `127.0.0.1:8009` | `python -m components.trainer.adapter.service` |
 
 Los puertos solo escuchan en `127.0.0.1`. Dentro del contenedor, el servicio escucha en `0.0.0.0:8000`.
 
@@ -20,9 +21,9 @@ docker compose -f infra/local/docker-compose.yml up --build -d
 docker compose -f infra/local/docker-compose.yml ps
 ```
 
-`ps` debe mostrar los dos servicios como `healthy` (la comprobación consulta `/health` cada 5 s). La primera construcción descarga la imagen base.
+`ps` debe mostrar los servicios levantados como `healthy` (la comprobación consulta `/health` cada 5 s). La primera construcción descarga las imágenes y dependencias requeridas.
 
-El cliente se usa desde tu equipo, igual que en `shared/runtime/examples/README.md`, apuntando a los puertos 8001 y 8002. No hace falta `ORQ_STORE_PATH`: el almacén vive en el volumen. Solo necesita `PYTHONPATH` apuntando a la raíz del repo.
+El cliente se usa desde tu equipo, apuntando al puerto del servicio correspondiente. No hace falta `ORQ_STORE_PATH`: el almacén vive en el volumen. Solo necesita `PYTHONPATH` apuntando a la raíz del repo.
 
 ```
 python -m shared.runtime.examples.client salud http://127.0.0.1:8001
@@ -35,6 +36,13 @@ Para parar y limpiar:
 docker compose -f infra/local/docker-compose.yml down        # conserva el almacén
 docker compose -f infra/local/docker-compose.yml down -v     # borra también el volumen
 ```
+
+## Controles
+
+Los controles del servicio Trainer están en
+[`components/trainer/deploy/Controls.md`](../../components/trainer/deploy/Controls.md).
+Los controles de los servicios de ejemplo siguen en
+[`shared/runtime/examples/README.md`](../../shared/runtime/examples/README.md).
 
 ## Los siete controles, ahora con contenedores
 
@@ -72,12 +80,16 @@ Ejemplo: `$env:PYTHON_VERSION = "3.11"; docker compose -f infra/local/docker-com
 ## Decisiones de esta composición
 
 - **El almacén es un volumen con nombre, no una carpeta de Windows montada.** `crear_tarea` usa enlaces duros para la creación exclusiva, y un montaje de carpeta de Windows podría no soportarlos.
-- **Los contenedores corren sin privilegios** (usuario `app`). La carpeta del almacén se crea con ese dueño en la imagen para que el volumen herede los permisos.
-- **Solo `shared/` entra al contexto de construcción**, mediante `Dockerfile.dockerignore`. Si al construir ves que se envían cientos de MB de contexto, BuildKit no está activo y ese archivo se está ignorando: actívalo con `$env:DOCKER_BUILDKIT = "1"`.
+- **Las imágenes de ejemplo y Trainer corren sin privilegios** (usuario `app`). La carpeta del almacén se crea con ese dueño en la imagen para que el volumen herede los permisos.
+- **Cada contexto de construcción se limita a los archivos que necesita la imagen**, mediante su `Dockerfile.dockerignore`: los ejemplos copian `shared/`, y Trainer también copia su componente y el código GenerativeLSTM declarado. Si al construir ves que se envían cientos de MB de contexto, BuildKit no está activo y ese archivo se está ignorando: actívalo con `$env:DOCKER_BUILDKIT = "1"`.
 - **Python 3.9 ya no recibe actualizaciones de seguridad.** Aquí sirve para comprobar el mínimo declarado en D15; las imágenes de los componentes reales seguirán el entorno de cada herramienta.
 
-## Qué queda para los componentes reales
+## Parada del entrenamiento
 
-- Cada componente tendrá su propia imagen en `components/<x>/deploy/`, partiendo de la imagen de su herramienta (`nokal/simod`, Java 8, TensorFlow), y se agregará a una composición como esta.
-- `ORQ_STOP_GRACE` deberá ser mucho mayor para el entrenamiento (más de 15 minutos por corrida), o se aceptará que una parada lo marque `interrupted`.
-- Composiciones para otros entornos, cuando haya componentes en máquinas distintas, vivirán en `infra/`.
+Trainer no configura un `stop_grace_period` específico. Docker aplica su tiempo
+de espera por defecto al detenerlo; una tarea que no alcance a terminar puede
+quedar `interrupted` al reiniciar el servicio. La duración adecuada para la
+parada ordenada del entrenamiento sigue pendiente de decisión.
+
+Las composiciones para otros entornos, cuando haya componentes en máquinas
+distintas, vivirán en `infra/`.

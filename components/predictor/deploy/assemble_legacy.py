@@ -45,7 +45,8 @@ def patch_predictor(path):
             sys.exit("El parche %s no coincide con el código original: se esperaban %d aparición(es) y hay %d en %s. "
                      "El código de legacy/ cambió; hay que revisar el parche." % (name, expected, found, path))
         text = text.replace(old, new)
-    Path(path).write_text(text, encoding="utf-8", newline="\n")
+    with open(str(path), "w", encoding="utf-8", newline="\n") as patched:
+        patched.write(text)
 
 
 def main():
