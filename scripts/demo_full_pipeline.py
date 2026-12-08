@@ -7,9 +7,8 @@ log; Simod, Merger, Prosimos y BIMP producen sus propios resultados. Simod neces
 una configuración de usuario: por defecto se usa la plantilla de legacy/docs/example,
 no una configuración ni un resultado de baseline.
 
-Las entradas se registran desde Declarative (root) para evitar permisos de escritura
-en el volumen compartido. Antes de entrenar, se asigna solo la carpeta de esa corrida
-al UID no-root de Trainer.
+Las entradas se registran desde Declarative. Todos los servicios corren como root sobre
+el volumen compartido (D38), así que no se ajustan permisos.
 
 Uso desde la raíz, con Docker Compose disponible:
 
@@ -54,7 +53,6 @@ PORTS = {
     "bimp": 8006,
 }
 FINAL_STATES = ("exitosa", "parcial", "fallida")
-TRAINER_UID = 10001
 OUTPUT_SERVICES = {
     "regla": "declarative",
     "modelo": "declarative",
@@ -258,25 +256,10 @@ def check_services(ui, required_services=None):
     ui.ok("servicios activos: " + ", ".join(required_services))
 
 
-def prepare_trainer_store(ui, run_id):
-    """Da al UID no-root de Trainer acceso a esta corrida del volumen compartido."""
-    store_run = "/data/store/" + run_id
-    result = dc(
-        "exec", "-T", "declarative", "chown", "-R",
-        "%d:%d" % (TRAINER_UID, TRAINER_UID), store_run,
-    )
-    if result.returncode != 0:
-        raise FlowError("no pude preparar los permisos del almacén para Trainer: %s"
-                        % _command_error(result))
-    ui.ok("permisos preparados para Trainer en esta corrida")
-
-
 def run_task(ui, index, total, step, run_id, refs, pause):
     ui.title("Paso %d de %d - %s" % (index, total, step["name"]))
     if pause:
         input("  [Enter para ejecutar] ")
-    if step["service"] == "trainer":
-        prepare_trainer_store(ui, run_id)
     inputs = {name: refs[key] for name, key in step["inputs"].items()}
     body = {
         "run_id": run_id,
