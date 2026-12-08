@@ -147,9 +147,9 @@ def resolver_entradas(args, ui):
         salir(ui, "No encuentro estos archivos de entrada:", 2,
               faltan + ["Indícalos con --log, --config y --regla, o inicializa el submódulo legacy/."])
     generado = Path(args.generado) if args.generado else BASELINE / "2.hallucination_logs" / "PurchasingExample" / "PurchasingExample.csv"
-    nota_generado = "de una corrida anterior (el Predictor aún no es un componente)"
+    nota_generado = "de una corrida anterior (baseline_v0)"
     if not generado.is_file():
-        generado, nota_generado = log, "se reutiliza el log original (sin Predictor, no hay uno generado)"
+        generado, nota_generado = log, "se reutiliza el log original (no hay un log generado previo; para generarlo usa demo_full_pipeline.py)"
     return {"log": log, "config": config, "regla_ini": regla_ini, "regla": leer_regla(regla_ini),
             "generado": generado, "nota_generado": nota_generado}
 
@@ -427,7 +427,7 @@ def main():
         for nombre, motivo in fallos:
             ui.aviso("no pude copiar %s: %s" % (nombre, motivo[:120]))
     ui.linea("")
-    ui.linea(ui.c("2", "  Aún no son componentes: Declarative, Predictor y Trainer (el log generado se aporta como dato de entrada)."))
+    ui.linea(ui.c("2", "  Esta demostración no incluye Declarative, Trainer ni Predictor (el log generado se aporta como dato); para el flujo completo usa demo_full_pipeline.py."))
     return 0
 
 

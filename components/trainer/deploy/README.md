@@ -1,18 +1,17 @@
 # Despliegue de Trainer
 
 La imagen se construye desde la raíz del repositorio con este directorio como
-definición de despliegue. Usa Python 3.9.18, TensorFlow CPU 2.20.0 y las
+definición de despliegue. Usa Python 3.9, TensorFlow CPU 2.20.0 y las
 dependencias fijadas en `requirements.txt`/`constraints.txt`. El paquete externo
 `support_modules` se instala desde el commit fijado en el Dockerfile, sin
 reinstalar sus dependencias transitivas.
 
 Se copia únicamente `GenerativeLSTM`; `assemble_legacy.py` excluye `input_files`,
 `external_tools`, `tests` y archivos generados. No se parchea el código legacy.
-La imagen corre como el usuario sin privilegios `app` (UID 10001, como los
-servicios de ejemplo), expone el servicio del componente en el puerto 8000 y usa
-`/data/store` como almacén local compartido. También crea como escribible para
-`app` `GenerativeLSTM/output_files`, que el callback original usa para guardar
-los tiempos de entrenamiento.
+La imagen corre como root, igual que el resto de componentes (ver D38), expone el
+servicio del componente en el puerto 8000 y usa `/data/store` como almacén local
+compartido. También crea `GenerativeLSTM/output_files`, que el callback original
+usa para guardar los tiempos de entrenamiento.
 
 Variables opcionales:
 

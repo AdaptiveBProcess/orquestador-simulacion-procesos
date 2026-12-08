@@ -1,5 +1,5 @@
 # Imagen del componente Trainer. Contexto de construcción: la raíz del repo.
-ARG PYTHON_VERSION=3.9.18
+ARG PYTHON_VERSION=3.9
 FROM python:${PYTHON_VERSION}-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -32,10 +32,8 @@ COPY legacy/DeclarativeProcessSimulation/GenerativeLSTM /tmp/legacy_src/Generati
 RUN python /app/components/trainer/deploy/assemble_legacy.py --legacy /tmp/legacy_src --dest /opt/legacy \
     && rm -rf /tmp/legacy_src
 
-RUN useradd --create-home --uid 10001 app \
-    && mkdir -p /opt/legacy/GenerativeLSTM/output_files \
-    && chown app:app /data/store /opt/legacy/GenerativeLSTM/output_files
-USER app
+# Corre como root, como el resto de componentes (volumen compartido del almacén; D38).
+RUN mkdir -p /opt/legacy/GenerativeLSTM/output_files
 
 EXPOSE 8000
 CMD ["python", "-m", "components.trainer.adapter.service"]
