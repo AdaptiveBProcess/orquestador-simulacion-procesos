@@ -92,7 +92,7 @@ Biblioteca estándar, cuatro rutas, errores en JSON y apagado ordenado; ver shar
 Productor y consumidor en shared/runtime/examples/, fuera de components/, para validar el contrato; los modos de fallo reproducen casos de la línea base (BIMP, Simod, caída del proceso)
 
 ### D23. Composición local
-Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de Windows montada), usuario sin privilegios, puertos solo en 127.0.0.1; ver infra/local/README.md
+Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de Windows montada), usuario sin privilegios como objetivo (hoy solo lo cumplen los servicios de ejemplo; ver D38 y Abiertas), puertos solo en 127.0.0.1; ver infra/local/README.md
 
 ### D24. Simod como componente
 - Dos tareas (AS-IS y TO-BE) porque cada entrada del runtime admite un solo tipo
@@ -176,6 +176,11 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 - El código original escribe dentro de la carpeta del modelo (`traces_generated/`, `SE_*`, `tst_*`, `gen_*`). Por eso el Predictor trabaja siempre sobre la copia materializada (D18) y el artefacto guardado no se toca.
 - Los diagnósticos se recogen de esa copia y se publican como artefacto aparte.
 
+### D38. El Trainer corre como root hasta definir un usuario común
+- **Decisión:** la imagen del Trainer corre como root, igual que Simod, Prosimos, Merger, BIMP, Declarative y Predictor. Solo los servicios de ejemplo usan UID 10001.
+- **Motivo:** el almacén es un volumen con nombre compartido por todos los servicios. Un volumen creado por un contenedor root queda `root:root` (755) y un UID distinto no puede escribir en él; se midió el 2026-12-08 en `/data/store` con el Trainer como UID 10001. El `chown -R` por corrida que hacía `demo_full_pipeline.py` era un parche del script y no servía para otros clientes.
+- **Consecuencias:** el script ya no ajusta permisos. Pasar a un usuario común (abierta "Permisos en las imágenes Docker") exigirá un paso de inicialización del volumen o recrearlo, porque un volumen con nombre conserva el propietario con el que se creó.
+
 ## Abiertas
 
 | Tema | Se decide en |
@@ -186,10 +191,10 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 | Qué hacer con `external_tools/` (unos 310 MB; solo se usa el jar de BIMP) | Paso 7 (BIMP) |
 | Por qué la generación produjo 76 casos y no ~101 | Paso 7 (predictor); ver `docs/baseline/BASELINE.md` |
 | Autenticación entre componentes | sin ella por ahora, porque todo corre en local; se decide cuando haya componentes en máquinas distintas |
-| Tiempo parada de Contenedores | Tiempo de espera de parada de los contenedores de entrenamiento (docker stop), paso 6.8 |
+| Tiempo de parada de los contenedores con tareas en ejecución | Medido el 2026-12-08 con el Trainer: `docker compose stop trainer` tardó 121 s con `stop_grace_period` de 120 s. Por lectura de `shared/runtime/http_service.py`, al recibir SIGTERM el servicio detiene el servidor pero el hilo del ejecutor sigue esperando al proceso hijo y el proceso de Python no sale hasta que acaba; Docker espera toda la gracia y mata el contenedor. Mientras el runtime no termine los procesos hijo al apagarse, un periodo de gracia largo solo retrasa la parada (el Trainer usa ya el valor por defecto de Docker; el Predictor conserva 120 s). Se decide en `shared/runtime` |
 | Simod | Simod como usuario sin privilegios |
-| Permisos en las imágenes Docker | Usuario común (uid fijo) en todas las imágenes. Hoy el Trainer corre como UID 10001 (como los ejemplos) y Simod, Prosimos, Merger y Predictor como root; en un volumen compartido las carpetas creadas por componentes root no son escribibles por el Trainer, y `scripts/demo_full_pipeline.py` lo resuelve con un `chown -R` de la corrida. Opciones: (a) UID 10001 en todas las imágenes, (b) Trainer como root hasta entonces, (c) que el runtime asigne permisos al crear la corrida |
+| Permisos en las imágenes Docker | Usuario común (uid fijo) en todas las imágenes de componentes. Hoy todos corren como root (D38); solo los servicios de ejemplo usan UID 10001. Un volumen con nombre conserva el propietario de su creación, así que el cambio exigirá inicializar o recrear el volumen |
 | Duplicación Predictor/Trainer | `model_io`, `requirements.txt` y `constraints.txt` están duplicados entre componentes; valorar moverlos a `shared/` (ver D31 y D33) |
-| Pérdida del entrenamiento al detener el contenedor | El servicio no espera a las tareas al apagarse (`shared/runtime/http_service.py`) y el original no guarda checkpoints; un `docker stop` pierde el entrenamiento en curso. Mitigación posible: checkpoints o apagado que espere |
+| Pérdida del entrenamiento al detener el contenedor | Medido el 2026-12-08: al detener el contenedor a mitad de un entrenamiento, la tarea queda `fallida` con `interrupted` y sin salidas. El original no guarda checkpoints. Mitigación posible: checkpoints, o conservar evidencia parcial al interrumpir |
 | Memoria del Trainer | El Predictor tiene `mem_limit`; el Trainer no. Decidir el valor tras medir un entrenamiento real |
 | Parámetros BIMP | Equivalencia numérica de los parámetros de distribución Prosimos→BIMP, sin verifica |
