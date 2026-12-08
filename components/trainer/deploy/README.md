@@ -20,3 +20,7 @@ Variables opcionales:
 - `ORQ_TRAINER_PYTHON`: intérprete del proceso de entrenamiento (por defecto el
   del servicio).
 - `ORQ_STORE_PATH`: respaldo local de artefactos (por defecto `/data/store`).
+
+## Permisos del almacén compartido
+
+El Trainer corre como `app` (UID 10001); Simod, Prosimos, Merger, BIMP, Declarative y Predictor corren hoy como root. En un volumen compartido, las carpetas de una corrida creadas por un componente root no son escribibles por el Trainer. `scripts/demo_full_pipeline.py` lo resuelve con `chown -R 10001:10001 /data/store/<corrida>` desde el contenedor `declarative`, justo antes de lanzar la tarea de entrenamiento. Cualquier otro cliente que use el Trainer tiene que hacer lo mismo, o esperar a que se defina un usuario común en todas las imágenes (ver "Permisos en las imágenes Docker" en `docs/decisions.md`).

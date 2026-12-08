@@ -1,5 +1,5 @@
 # Imagen del componente Trainer. Contexto de construcción: la raíz del repo.
-ARG PYTHON_VERSION=3.9.18
+ARG PYTHON_VERSION=3.9
 FROM python:${PYTHON_VERSION}-slim
 
 ENV PYTHONUNBUFFERED=1 \

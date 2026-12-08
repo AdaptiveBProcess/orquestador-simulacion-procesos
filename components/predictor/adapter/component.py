@@ -9,6 +9,7 @@ La predicción la hace el código ORIGINAL (TensorFlow) en un proceso hijo (tool
 el servicio queda ligero y, si el sistema mata al hijo por falta de memoria, sigue respondiendo.
 """
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -83,7 +84,6 @@ def _generate(ctx):
             "log_name": log_name, "variant": variant, "processes": int(ctx.params["procesos"]),
             "timeformat": ctx.params["timeformat"]}
     spec_path = work / "prediction_spec.json"
-    import json
     spec_path.write_text(json.dumps(spec), encoding="utf-8")
 
     argv = ["env", "PYTHONPATH=%s" % os.pathsep.join([str(legacy), str(REPO_ROOT)]), "PYTHONUNBUFFERED=1",

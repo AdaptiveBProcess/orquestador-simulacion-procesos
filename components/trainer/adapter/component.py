@@ -84,6 +84,8 @@ def _preconditions(ctx):
         _log_path, rows, cases, _schema = _resolve_log(ctx)
         if cases < 2:
             problems.append("el log debe contener al menos 2 casos para separar entrenamiento y validación")
+        if not ctx.inputs["log"]["metadata"].get("log_name"):
+            problems.append("el artefacto `log` no tiene metadato log_name")
     except (event_log.EventLogError, OSError, UnicodeDecodeError, csv.Error) as exc:
         problems.append("log: %s" % exc)
         rows = 0
@@ -116,6 +118,20 @@ def _find_model_output(folder):
             "el entrenamiento debía producir una carpeta de modelo y produjo %d" % len(candidates)
         )
     return candidates[0]
+
+
+def _partial_model(output_dir, log_name, reason):
+    """Evidencia de un entrenamiento fallido: el runtime la registra como `parcial` (o `fallido` si no hay archivos)."""
+    root = Path(output_dir)
+    try:
+        folders = sorted(p for p in root.iterdir() if p.is_dir())
+    except OSError:
+        return {}
+    source = folders[0] if len(folders) == 1 else root
+    if not any(p.is_file() for p in source.rglob("*")):
+        return {}
+    return {"modelo": {"log_name": log_name, "source_dir": str(source),
+                       "status": "parcial", "status_reason": str(reason)[:300]}}
 
 
 def _train(ctx):
@@ -175,6 +191,7 @@ def _train(ctx):
         raise TaskFailure(
             "timeout",
             "el entrenamiento superó el límite de %s s y fue detenido" % ctx.params["timeout_segundos"],
+            outputs=_partial_model(output_dir, log_name, "el entrenamiento superó el límite de tiempo"),
         )
     rc = result.returncode
     if rc is not None and rc < 0:
@@ -183,11 +200,13 @@ def _train(ctx):
             "el proceso de entrenamiento fue terminado por la señal %d: %s"
             % (-rc, log_tail(log_path)),
             retryable=True,
+            outputs=_partial_model(output_dir, log_name, "el proceso de entrenamiento fue terminado por una señal"),
         )
     if rc != 0:
         raise TaskFailure(
             "trainer_failed",
             "el entrenamiento terminó con código %s: %s" % (rc, log_tail(log_path)),
+            outputs=_partial_model(output_dir, log_name, "el entrenamiento terminó con error"),
         )
 
     try:
@@ -198,7 +217,11 @@ def _train(ctx):
             raise model_io.TrainerOutputError("falta el archivo de resultados OP_*.csv")
         activity_embedding, role_embedding = model_io.find_embeddings(embedded_dir)
     except (model_io.TrainerOutputError, OSError) as exc:
-        raise TaskFailure("invalid_output", "la salida de entrenamiento está incompleta: %s" % exc)
+        raise TaskFailure(
+            "invalid_output",
+            "la salida de entrenamiento está incompleta: %s" % exc,
+            outputs=_partial_model(output_dir, log_name, "la salida de entrenamiento está incompleta"),
+        )
 
     package_out = Path(ctx.output_dir("modelo"))
     shutil.copytree(
