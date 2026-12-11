@@ -11,11 +11,16 @@ ENV PYTHONUNBUFFERED=1 \
     ORQ_HTTP_HOST=0.0.0.0 \
     ORQ_HTTP_PORT=8000
 
+COPY shared/deploy/requirements.txt /tmp/shared_requirements.txt
+
 # Usuario sin privilegios. La carpeta del almacén se crea con su dueño para que
 # el volumen con nombre herede los permisos al montarse.
 RUN useradd --create-home --uid 10001 app \
     && mkdir -p /data/store \
-    && chown app:app /data/store
+    && chown app:app /data/store \
+    && pip install --no-cache-dir uv \
+    && uv pip install --system --no-cache -r /tmp/shared_requirements.txt \
+    && rm -rf /tmp/shared_requirements.txt
 
 WORKDIR /app
 COPY shared/ /app/shared/

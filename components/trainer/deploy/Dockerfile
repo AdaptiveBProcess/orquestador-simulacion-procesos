@@ -11,17 +11,21 @@ ENV PYTHONUNBUFFERED=1 \
     ORQ_TRAINER_LEGACY=/opt/legacy \
     TF_CPP_MIN_LOG_LEVEL=3
 
+COPY shared/deploy/requirements.txt /tmp/shared_requirements.txt
 COPY components/trainer/deploy/requirements.txt components/trainer/deploy/constraints.txt /tmp/
 
 # El paquete externo proporciona readers, utils y analyzers; se fija al mismo commit
 # que usa Predictor y se instala sin sus dependencias transitivas.
+# Usamos uv (más rápido que pip) para la instalación de dependencias.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git build-essential \
-    && pip install --no-cache-dir -c /tmp/constraints.txt -r /tmp/requirements.txt \
-    && pip install --no-cache-dir -c /tmp/constraints.txt --no-deps \
+    && pip install --no-cache-dir uv \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt -r /tmp/shared_requirements.txt \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt -r /tmp/requirements.txt \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt --no-deps \
          "git+https://github.com/Mcamargo85/support_modules.git@1d123266fb127069b752fad0bb79bd74c8fe3e7b" \
     && apt-get purge -y --auto-remove build-essential \
-    && rm -rf /var/lib/apt/lists/* /tmp/requirements.txt /tmp/constraints.txt
+    && rm -rf /var/lib/apt/lists/* /tmp/requirements.txt /tmp/constraints.txt /tmp/shared_requirements.txt
 
 RUN mkdir -p /data/store /app /opt/legacy
 WORKDIR /app
