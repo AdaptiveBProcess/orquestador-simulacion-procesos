@@ -22,7 +22,7 @@ from shared.declarative_rules import (
 from shared.runtime import ComponentSpec, InputSpec, OutputSpec, ParamSpec, TaskFailure, TaskSpec
 from shared.runtime.process import log_tail, run_process
 
-from components.predictor.tool import model_io
+from shared.contracts import model_io
 
 DEFAULT_LEGACY = "/opt/legacy"
 VARIANTS = ["Random Choice", "Arg Max", "Rules Based Random Choice", "Rules Based Arg Max"]
