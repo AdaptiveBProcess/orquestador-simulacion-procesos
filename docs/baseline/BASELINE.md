@@ -25,10 +25,10 @@ Corrida de referencia de Declarative Process Simulation, ejecutada el 22-23 de n
 
 | ID | Archivo | Cambio | Efecto |
 |---|---|---|---|
-| P1 | `GenerativeLSTM/model_prediction/event_log_predictor.py` | `Pool(processes=cpu_count)` pasa a `Pool(processes=4)` en los dos lugares donde se crea | Operativo: evita agotar la memoria. Con 8 procesos se cayó el equipo |
-| P2 | mismo archivo, criterio de parada | Con meta de regla = 100 %, sigue agregando trazas que cumplen hasta alcanzar el tamaño previsto del log | Cambia el comportamiento. Corrige un defecto del original (ver `decisions.md`, D7) |
+| **P1'** | `GenerativeLSTM/model_prediction/event_log_predictor.py` | `cpu_count = parms.get('processes') or multiprocessing.cpu_count()` (2 apariciones, en vez de `Pool(processes=4)` fijo) | Operativo: el número de procesos viene del parámetro `procesos` de la tarea; evita agotar memoria (D36). |
+| **P2** | `GenerativeLSTM/model_prediction/event_log_predictor.py` | Criterio de parada: con meta 100 % sigue agregando trazas que cumplen hasta alcanzar el tamaño del log | Cambia el comportamiento. Corrige el defecto del original (D7, D36). |
 
-La versión de referencia para comparar es la que incluye P1 y P2.
+La versión de referencia para comparar es la que incluye **P1' y P2**. El P1 original (4 procesos fijos) quedó en `docs/baseline/P1-P2.diff` como referencia histórica; lo que se aplica es el reemplazo de `components/predictor/deploy/assemble_legacy.py` (D36).
 
 ## 3. Entrada y configuración
 
@@ -45,7 +45,7 @@ timeformat '%Y-%m-%dT%H:%M:%S.%f' | one_timestamp False
 columnas: Case ID->caseid, Activity->task, lifecycle:transition->event_type, Resource->user
 ```
 
-- **Tiempo de entrenamiento:** no medido; más de 15 minutos.
+- **Tiempo de entrenamiento:** línea base original (`max_eval=10`) → más de 15 min. Con `max_eval=1`: **271 s** (medido el 2026-12-10, D41).
 - **Predicción:** variante "Rules Based Random Choice", una repetición (valores por defecto de la CLI).
 
 ## 4. Resultado por etapa
