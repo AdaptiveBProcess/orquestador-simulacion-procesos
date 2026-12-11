@@ -24,10 +24,11 @@
 - Código distinto de 0: `fallida` (`prosimos_failed`) con el final de su salida; evidencia `parcial` con `prosimos.log`.
 - Código 0 sin el log o sin las estadísticas: `fallida` (`missing_output`); si están vacíos, `empty_output`.
 - Supera el tiempo límite: `fallida` (`timeout`).
+- Apagado del servicio (SIGTERM): el proceso hijo se termina de inmediato (3 s + 2 s), la tarea queda `fallida` con código `interrupted` y `retryable=True` (D39).
 
 ## Despliegue
 - **Versión del contrato:** v0.
 - **Imagen:** parte de `nokal/simod` (misma base que Simod); ejecuta Prosimos como subproceso, sin Docker dentro de Docker.
 - **Toma de `legacy/`:** nada; solo la forma de invocar a Prosimos.
 - **Variables:** `ORQ_PROSIMOS_HOME` (`/usr/src/Simod`) y `ORQ_PROSIMOS_COMMAND` (`poetry run prosimos`).
-- **Recursos:** 1 tarea simultánea. Corre como root (usuario de la imagen base).
+- **Recursos:** 1 tarea simultánea. Corre como root (volumen compartido, D38). Parada ordenada con D39.

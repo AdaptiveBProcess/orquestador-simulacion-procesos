@@ -92,6 +92,8 @@ def _generate(ctx):
     ctx.report("generando con la variante «%s» y %d proceso(s)" % (variant, ctx.params["procesos"]))
     result = run_process(argv, str(legacy), log_path, ctx.params["timeout_segundos"],
                          on_tick=lambda s: ctx.report("la generación sigue en ejecución (%d s)" % s))
+    if result.interrupted:
+        raise TaskFailure("interrupted", "el servicio se detuvo mientras la tarea se ejecutaba", retryable=True)
     if result.timed_out:
         raise TaskFailure("timeout", "la predicción superó el límite de %s s y fue detenida" % ctx.params["timeout_segundos"])
     rc = result.returncode

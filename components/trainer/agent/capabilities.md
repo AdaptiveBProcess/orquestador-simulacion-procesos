@@ -36,7 +36,8 @@ evento no está habilitado.
 - `optimizacion`: `declarative.optimization_results`, con `OP_*.csv`.
 
 ## Validación y comportamiento
-- Se rechazan logs sin las columnas requeridas, vacíos o con menos de dos casos.
+- Se rechazan logs sin las columnas requeridas, vacíos, con menos de dos casos o cuyos timestamps no coincidan con el formato timeformat.
+- Apagado del servicio (SIGTERM): el proceso hijo se termina de inmediato (3 s + 2 s), la tarea queda `fallida` con código `interrupted` y `retryable=True`; en este caso **no** registra modelo `parcial` (D39).
 - El entrenamiento legacy de embeddings requiere al menos 1024 eventos. Para
   logs menores debe entregarse una caché del mismo log.
 - El servicio comprueba TensorFlow y el montaje de `legacy/`, ejecuta el

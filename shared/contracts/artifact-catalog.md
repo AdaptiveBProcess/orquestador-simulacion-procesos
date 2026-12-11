@@ -23,16 +23,25 @@ La información a detalle del artefacto se puede encontrar en artifact-metadata.
 | `declarative.event_log` | `<log>.csv` y `.csv.gz` | Usuario | Trainer, Simod |
 | `declarative.rules` | `rules.ini` (regla y variación) | Usuario / Declarative | Predictor |
 | `declarative.embeddings` | `ac_*.emb`, `rl_*.emb` | Trainer | Trainer (caché) |
-| `declarative.model_package` | `.h5`, `model_parameters.json`, `<log>_ASIS.csv`, `test_log.csv` | Trainer | Predictor |
+| `declarative.model_package` | `.h5`, `model_parameters.json`, `<log>_ASIS.csv`, `test_log.csv` | Trainer (completo; **parcial** si timeout/señal/error: solo `event_log.h5` + `OP_*.csv` vacío, sin `parameters/`) | Predictor (rechaza `parcial` con `input_not_ready`, D41) |
 | `declarative.optimization_results` | `OP_*.csv` | Trainer | Informativo |
 | `declarative.generated_log` | `.csv`, `.csv.gz`, `.xes` | Predictor | Simod (TO-BE) |
 | `declarative.prediction_diagnostics` | `SE_*.csv`, `tst_*.csv`, `gen_*_1.csv` | Predictor | Informativo |
 | `declarative.simod_config` | `configuration_original.yaml`, `configuration_generated.yaml` | Usuario | Simod |
-| `declarative.simulation_model` | `.bpmn`, `.json`, `canonical_model.json`, `configuration.yaml`, `runtimes.json`, `*_iterations_measures.csv` (en `best_result`) | Simod | Merger, Prosimos, BIMP |
+| `declarative.simulation_model` | `.bpmn`, `.json`, `canonical_model.json`, `configuration.yaml`, `runtimes.json`, `*_iterations_measures.csv` (en `best_result`) | Simod (escenario AS-IS o TO-BE) | Merger, Prosimos, BIMP |
 | `declarative.merged_model` | `*_merged.json` | Merger | Prosimos, BIMP |
 | `declarative.bimp_model` | `*_bimp_version.bpmn` | BIMP | BIMP |
 | `declarative.simulation_result` | `*_prosimos_log.csv`, `*_prosimos_stats.csv`, `simulation_warnings.txt`; `*_bimp_log.csv` | Prosimos, BIMP | Analytics, Chat |
 | `declarative.rule_report` | `rule_report.json`, `rule_report.txt` | Declarative | Chat, Analytics |
+
+## Estados de los artefactos y casos parciales
+
+- **`completo`**: todos los archivos requeridos presentes (según `artifact-types.json` + `required_files` de cada `OutputSpec`).
+- **`parcial`**: hay archivos, pero faltan algunos requeridos. Casos conocidos:
+  - `declarative.model_package` del Trainer: timeout, señal o error de salida → contiene `event_log.h5` (en subcarpeta) y `OP_*.csv` vacío; sin `parameters/` ni `.h5` en raíz (D41). El Predictor lo rechaza con `input_not_ready`.
+  - `declarative.simulation_model` TO-BE de Simod: si `best_result` está vacío → se registra `parcial`/`fallido`.
+- **`fallido`**: sin archivos o carpeta vacía.
+- **Entradas**: el contrato de tarea exige `completo` salvo que `allow_partial=true` y el estado sea `parcial` (hoy solo `declarative.merged_model` en BIMP/Prosimos tiene `allow_partial`).
 
 ### Ajuste respecto al borrador del paso 3
 

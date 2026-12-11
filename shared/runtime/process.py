@@ -10,13 +10,21 @@ import signal
 import subprocess
 import time
 from pathlib import Path
+import threading
+
+_shutdown = threading.Event()
+
+def request_shutdown():
+    """Avisa de que el servicio se apaga: los run_process en curso terminan su grupo de procesos."""
+    _shutdown.set()
 
 
 class ProcessResult(object):
-    def __init__(self, returncode, timed_out, log_path):
+    def __init__(self, returncode, timed_out, log_path, interrupted=False):
         self.returncode = returncode
         self.timed_out = timed_out
         self.log_path = log_path
+        self.interrupted = interrupted
 
 
 def command_available(command):
@@ -34,11 +42,16 @@ def run_process(argv, cwd, log_path, timeout, on_tick=None, tick_every=30.0, pol
     extra = {"start_new_session": True} if os.name == "posix" else {}
     started = time.monotonic()
     last_tick = started
+    interrupted = False
     timed_out = False
     with open(str(log_path), "wb") as log:
         process = subprocess.Popen(argv, cwd=str(cwd), stdout=log, stderr=subprocess.STDOUT, **extra)
         while process.poll() is None:
             now = time.monotonic()
+            if _shutdown.is_set():
+                interrupted = True
+                _terminate(process, term_wait=3, kill_wait=2)
+                break
             if now - started > timeout:
                 timed_out = True
                 _terminate(process)
@@ -47,11 +60,11 @@ def run_process(argv, cwd, log_path, timeout, on_tick=None, tick_every=30.0, pol
                 on_tick(int(now - started))
                 last_tick = now
             time.sleep(poll)
-    return ProcessResult(process.returncode, timed_out, Path(log_path))
+    return ProcessResult(process.returncode, timed_out, Path(log_path), interrupted)
 
 
-def _terminate(process):
-    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
+def _terminate(process, term_wait=10, kill_wait=5):
+    for sig, wait in ((signal.SIGTERM, term_wait), (signal.SIGKILL, kill_wait)):
         try:
             if hasattr(os, "killpg"):
                 os.killpg(process.pid, sig)

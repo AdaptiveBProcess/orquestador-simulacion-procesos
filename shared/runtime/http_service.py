@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from shared.data_access.errors import BackendUnavailable, DataAccessError, InvalidMetadata
 from shared.data_access.ids import is_valid_id
 
+from .process import request_shutdown
 from .engine import EN_COLA, EN_EJECUCION
 from .errors import InvalidRequest, TaskConflict, TaskNotFound
 
@@ -205,15 +206,17 @@ def make_server(runtime, host=None, port=None, max_body=None):
 def serve(runtime, host=None, port=None, max_body=None):
     """Arranca el runtime y el servidor; bloquea hasta SIGINT o SIGTERM.
 
-    Al parar: deja de aceptar peticiones, cancela las tareas en cola (siguen
-    registradas como en_cola y se reencolan al arrancar de nuevo) y la tarea en
-    ejecución sigue hasta terminar. Si el proceso es terminado a la fuerza,
+        Al parar: deja de aceptar peticiones, cancela las tareas en cola (siguen
+    registradas como en_cola y se reencolan al arrancar de nuevo) y termina los
+    procesos hijo de la tarea en ejecución, que queda `fallida` con el error
+    `interrupted`. Si el proceso es terminado a la fuerza antes de registrarlo,
     esa tarea queda como `interrupted` al volver a arrancar.
     """
     server = make_server(runtime, host=host, port=port, max_body=max_body)
     runtime.start()
 
     def _stop(_signum, _frame):
+        request_shutdown()
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     if threading.current_thread() is threading.main_thread():

@@ -24,6 +24,7 @@
 
 ## Verificación del éxito
 El motor devuelve código 0 aunque falle. El éxito se decide por el CSV: sin CSV, `missing_output`; solo cabecera, `empty_output`. Código distinto de 0: `bimp_failed`. Tiempo límite: `timeout`. Error al preparar el BPMN: `embed_failed`.
+- Apagado del servicio (SIGTERM): el proceso hijo se termina de inmediato (3 s + 2 s), la tarea queda `fallida` con código `interrupted` y `retryable=True` (D39).
 
 ## Límites conocidos
 - Los parámetros de las distribuciones se copian como en el original; su equivalencia numérica con Prosimos no está verificada.
@@ -34,4 +35,4 @@ El motor devuelve código 0 aunque falle. El éxito se decide por el CSV: sin CS
 - **Imagen:** `eclipse-temurin:8-jdk-jammy` con Python 3 instalado. Exige Java 8: con Java 21 el motor falla por falta de JAXB.
 - **Toma de `legacy/`:** solo `external_tools/bimp/qbp-simulator-engine.jar`, y la función de preparación del BPMN, copiada.
 - **Variable:** `ORQ_BIMP_COMMAND` (por defecto `java -Djava.awt.headless=true -jar /opt/bimp/qbp-simulator-engine.jar`).
-- **Recursos:** 1 tarea simultánea. Corre como root, por el volumen compartido.
+- **Recursos:** 1 tarea simultánea. Corre como root (volumen compartido, D38). Parada ordenada con D39.

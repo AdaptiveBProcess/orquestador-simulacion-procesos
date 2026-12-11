@@ -111,3 +111,41 @@ def prepare_for_legacy(source, destination, schema):
                     if header is not None
                 }
                 writer.writerow(renamed)
+
+
+def check_timestamps(path, schema, timeformat, max_examples=3):
+    """Comprueba que los timestamps del log se leen con `timeformat`, como lo hace el original.
+
+    El original aplica pandas.to_datetime(columna, format=timeformat) a las columnas de
+    inicio y fin, sin las filas Start/End. Si no coincide, el entrenamiento falla tarde.
+    Devuelve una lista de problemas (vacía si todo coincide).
+    """
+    if not isinstance(timeformat, str) or not timeformat.strip():
+        return ["timeformat debe ser un texto no vacío"]
+    try:
+        import pandas as pd
+    except ImportError:
+        return ["no se puede validar timeformat: pandas no está instalado"]
+    wanted = ("Activity", "Start Timestamp", "Complete Timestamp")
+    rename = {(name if schema == "legacy" else LEGACY_COLUMNS[name]): name for name in wanted}
+    try:
+        frame = pd.read_csv(str(path), usecols=list(rename), dtype=str, encoding="utf-8-sig")
+    except (ValueError, OSError) as exc:
+        return ["no se pudieron leer las columnas de tiempo del log: %s" % exc]
+    frame = frame.rename(columns=rename)
+    frame = frame[~frame["Activity"].isin(["Start", "End"])]
+    problems = []
+    for column in ("Start Timestamp", "Complete Timestamp"):
+        values = frame[column]
+        try:
+            parsed = pd.to_datetime(values, format=timeformat, errors="coerce")
+        except ValueError as exc:
+            return ["timeformat no es válido (%s): %s" % (timeformat, exc)]
+        bad = values[parsed.isna() & values.notna()]
+        if len(bad):
+            examples = ", ".join(repr(v) for v in bad.head(max_examples))
+            problems.append(
+                "%d valor(es) de «%s» no coinciden con timeformat %s (p. ej. %s)"
+                % (len(bad), column, timeformat, examples)
+            )
+    return problems

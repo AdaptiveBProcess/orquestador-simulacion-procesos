@@ -1,6 +1,6 @@
 # Registro de decisiones
 
-Formato: decisión, motivo y consecuencias. Fecha de la última revisión: 2026-12-07.
+Formato: decisión, motivo y consecuencias. Fecha de la última revisión: 2026-12-10.
 
 ## Decididas
 
@@ -36,9 +36,10 @@ Formato: decisión, motivo y consecuencias. Fecha de la última revisión: 2026-
 - **Motivo:** en el original, al llegar la proporción a 1 la condición `current_prop < meta` deja de cumplirse, no se agregan más trazas y la parada exige haber llegado al tamaño del log. Con meta 100 % queda atascado.
 - **Resuelto:** el criterio vive en el parche P2 de la imagen del Predictor (ver D36).
 
-### D8. BIMP es un fallo conocido de la línea base
-- **Decisión:** se registra y no se corrige en el código original. Se resolverá al extraer BIMP como componente.
-- **Motivo:** el contenedor recibe una ruta de Windows (barras invertidas, relativa) y no encuentra el BPMN; aun así el código reporta éxito.
+### D8. BIMP: rutas de BPMN y éxito falso
+- **Decisión:** cuando BIMP se extrajo como componente (D28), el fallo original de la línea base quedó resuelto.
+- **Fallo original:** el contenedor recibía una ruta de Windows (barras invertidas, relativa) y no encontraba el BPMN; aun así el código reportaba éxito, porque Java devolvía 0. Era un fallo conocido de la línea base (`docs/baseline/BASELINE.md`), registrado y no corregido en el código original.
+- **Cómo se resolvió:** el componente BIMP localiza el BPMN él mismo (`_resolve`: un solo `*.bpmn` en la carpeta del modelo, o el que nombra el metadato `bpmn_file`), valida que sea XML y falla en precondiciones si no lo hay. El éxito se decide inspeccionando el CSV del resultado, nunca por el código de retorno (que el motor devuelve 0 incluso fallando).
 
 ### D9. Marcas de tiempo en UTC
 - **Motivo:** los identificadores del original mezclan hora local (predictor) y UTC (Simod).
@@ -181,6 +182,25 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 - **Motivo:** el almacén es un volumen con nombre compartido por todos los servicios. Un volumen creado por un contenedor root queda `root:root` (755) y un UID distinto no puede escribir en él; se midió el 2026-12-08 en `/data/store` con el Trainer como UID 10001. El `chown -R` por corrida que hacía `demo_full_pipeline.py` era un parche del script y no servía para otros clientes.
 - **Consecuencias:** el script ya no ajusta permisos. Pasar a un usuario común (abierta "Permisos en las imágenes Docker") exigirá un paso de inicialización del volumen o recrearlo, porque un volumen con nombre conserva el propietario con el que se creó.
 
+### D39. Terminación inmediata de procesos hijo al apagar el servicio
+- **Decisión:** al recibir SIGTERM, el servicio pide el apagado (`request_shutdown`), termina de inmediato el proceso hijo en ejecución (SIGTERM al grupo, 3 s de espera; SIGKILL, 2 s) y la tarea queda `fallida` con `interrupted` (`retryable=True`), el mismo código que `_recover` asigna al reiniciar.
+- **Motivo:** `run_process` lanza el hijo con `start_new_session=True`, así que el SIGTERM de Docker no lo alcanza; el servicio se quedaba esperando al hijo hasta agotar la gracia (121 s medidos con el Trainer).
+- **Alcance:** componentes que usan `run_process`: BIMP, Prosimos, Predictor y Trainer. Simod queda pendiente de migrar a `shared/runtime/process.py` (frente B). Las tareas ligeras (sin `run_process`) no cambian.
+- **Trainer:** en este caso no registra modelo `parcial`; solo aplica `parcial` a timeout, señal y error. El entrenamiento interrumpido se pierde (sin checkpoints); esto solo hace la pérdida rápida y explícita.
+- La espera en timeout sigue siendo 10 s + 5 s; en apagado, 3 s + 2 s. La causa de los 3,7 s medidos con root sigue sin determinar; pendiente repetir la medición tras este cambio.
+
+### D40. Validación de `timeformat` como precondición del Trainer (amplía D32)
+- **Decisión:** las precondiciones del Trainer comprueban que los timestamps del log se leen con el `timeformat` solicitado, con la misma función que usa el original (`pandas.to_datetime(..., format=...)`, ignorando las filas `Start`/`End`), y no con `datetime.strptime`.
+- **Motivo:** el entrenamiento original no falla en voz alta; con un formato erróneo fallaba tarde y en silencio. `strptime` se descartó porque pandas 2.2.3 acepta 9 dígitos en `%f` (nanosegundos) y `strptime` no, lo que produciría rechazos falsos.
+- **Costo:** segunda lectura de las columnas de tiempo durante las precondiciones (la primera la hace `inspect_log`); pequeño frente a un entrenamiento.
+- **Salvedad:** se valida con el pandas del proceso del adaptador; si `ORQ_TRAINER_PYTHON` apunta a otro intérprete, el pandas del hijo podría diferir (la imagen fija pandas 2.2.3).
+
+### D41. El modelo `parcial` del Trainer, demostrado en ejecución
+- **Decisión:** cuando el entrenamiento termina en `timeout` (o por señal o error de salida), el Trainer registra la evidencia disponible como artefacto `modelo` en estado `parcial`, y el Predictor lo rechaza con `input_not_ready` porque solo acepta artefactos `completo` (D32, D33). Es un registro de diagnóstico, no un modelo utilizable.
+- **Evidencia (medida el 2026-12-10, equipo de 8 núcleos y 16 GB):** con `PurchasingExample`, la caché de embeddings de línea base y `max_eval=1`, una corrida completa tarda 271 s. Con `timeout_segundos=150` (55 % de la duración) la tarea quedó `fallida/timeout` y el artefacto `modelo` se registró como `parcial`, con `status_reason` que lista los archivos requeridos faltantes. El corte ocurrió en la preparación de datos: solo había el log convertido a HDF5 (`event_log.h5`, 4 MB, en la subcarpeta con UUID del original) y un `OP_*.csv` de 0 bytes; sin pesos ni `parameters/`. El Predictor rechazó la entrada con `input_not_ready` («la entrada modelo está en estado parcial») antes de ejecutar nada.
+- **Detalle:** el patrón `*.h5` de los archivos requeridos solo mira la raíz del paquete; el `event_log.h5` del original vive en una subcarpeta, así que no lo hace pasar por completo, como se quería.
+- Con la interrupción del apagado (D39) no se registra `parcial`; esto aplica a timeout, señal y error.
+
 ## Abiertas
 
 | Tema | Se decide en |
@@ -191,10 +211,10 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 | Qué hacer con `external_tools/` (unos 310 MB; solo se usa el jar de BIMP) | Paso 7 (BIMP) |
 | Por qué la generación produjo 76 casos y no ~101 | Paso 7 (predictor); ver `docs/baseline/BASELINE.md` |
 | Autenticación entre componentes | sin ella por ahora, porque todo corre en local; se decide cuando haya componentes en máquinas distintas |
-| Tiempo de parada de los contenedores con tareas en ejecución | Medido el 2026-12-08 con el Trainer y la misma tarea (`max_eval=10`, en ejecución): con UID 10001 y `stop_grace_period` de 120 s, `docker compose stop trainer` tardó 121 s (se agotó la gracia); con root y la gracia por defecto de Docker (10 s), tardó 3,7 s; sin tareas activas, 0,9 s. La causa de la diferencia no está determinada: la lectura de `shared/runtime/http_service.py` sugería que el proceso no sale mientras el hilo del ejecutor espera al proceso hijo, pero la segunda medición lo contradice. Pendiente repetir la medición y revisar los registros del servicio durante la parada. En ambos casos el entrenamiento en curso se pierde (ver fila siguiente). El Predictor conserva 120 s, sin medir |
+| Tiempo de parada de los contenedores con tareas en ejecución | Medido el 2026-12-08 con el Trainer y una tarea en ejecución: con UID 10001 y gracia de 120 s, `docker compose stop trainer` tardó 121 s (se agotó la gracia); con root y la gracia por defecto (10 s), 3,7 s; sin tareas activas, 0,9 s. **Con D39 (2026-12-10) el comportamiento cambia**: al recibir SIGTERM el servicio termina el hijo de inmediato (3 s + 2 s), así que la parada ya no debería agotar la gracia. Pendiente repetir la medición con D39 aplicado y revisar los registros durante la parada; la causa de los 3,7 s con root sigue sin determinar. El entrenamiento en curso se pierde en ambos casos (ver fila siguiente). El Predictor conserva 120 s de gracia, sin medir |
 | Simod | Simod como usuario sin privilegios |
 | Permisos en las imágenes Docker | Usuario común (uid fijo) en todas las imágenes de componentes. Hoy todos corren como root (D38); solo los servicios de ejemplo usan UID 10001. Un volumen con nombre conserva el propietario de su creación, así que el cambio exigirá inicializar o recrear el volumen |
 | Duplicación Predictor/Trainer | `model_io`, `requirements.txt` y `constraints.txt` están duplicados entre componentes; valorar moverlos a `shared/` (ver D31 y D33) |
-| Pérdida del entrenamiento al detener el contenedor | Medido el 2026-12-08: al detener el contenedor a mitad de un entrenamiento, la tarea queda `fallida` con `interrupted` y sin salidas. El original no guarda checkpoints. Mitigación posible: checkpoints, o conservar evidencia parcial al interrumpir |
-| Memoria del Trainer | El Predictor tiene `mem_limit`; el Trainer no. Decidir el valor tras medir un entrenamiento real |
+| Pérdida del entrenamiento al detener el contenedor | Medido el 2026-12-08: al detener el contenedor a mitad de un entrenamiento, la tarea queda `fallida` con `interrupted` y sin salidas (D39: ahora la terminación del hijo es inmediata). El original no guarda checkpoints. Mitigación posible: checkpoints, o conservar evidencia parcial al interrumpir |
+| Memoria del Trainer | El Predictor tiene `mem_limit`; el Trainer no. Decidir el valor tras medir un entrenamiento real (referencia: con `max_eval=1`, la corrida de D41 tardó 271 s; el timeout a mitad deja solo datos preparados, no pesos) |
 | Parámetros BIMP | Equivalencia numérica de los parámetros de distribución Prosimos→BIMP, sin verifica |
