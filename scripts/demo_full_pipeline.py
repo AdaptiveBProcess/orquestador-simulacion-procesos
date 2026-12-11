@@ -11,9 +11,16 @@ Las entradas se registran desde Declarative (root) para evitar permisos de escri
 en el volumen compartido. Antes de entrenar, se asigna solo la carpeta de esa corrida
 al UID no-root de Trainer.
 
+Antes de iniciar se puede configurar el servicios de almacenamiento:
+    Local: cp infra/local/.env.local infra/local/.env
+
+    S3/MinIO:
+    cp infra/local/.env.s3 infra/local/.env   <- Aún está en desarrollo, no se recomienda usarlo.
+    docker compose -f infra/local/docker-compose.yml --profile s3 up -d declarative trainer predictor simod merger prosimos bimp
+
 Uso desde la raíz, con Docker Compose disponible:
 
-    docker compose -f infra/local/docker-compose.yml up --build -d declarative trainer predictor simod merger prosimos bimp
+    docker compose -f infra/local/docker-compose.yml up --build -d declarative trainer predictor simod merger prosimos bimp <- En local
     python scripts/demo_full_pipeline.py
 
 Para parar los contendores:

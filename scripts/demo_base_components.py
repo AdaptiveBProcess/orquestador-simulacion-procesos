@@ -6,9 +6,16 @@ independiente que solo se comunica con los demás por el contrato:
 
     Simod (AS-IS) -> Simod (TO-BE) -> Merger -> Prosimos -> BIMP
 
+Antes de iniciar se puede configurar el servicios de almacenamiento:
+    Local: cp infra/local/.env.local infra/local/.env
+
+    S3/MinIO:
+    cp infra/local/.env.s3 infra/local/.env   <- Aún está en desarrollo, no se recomienda usarlo.
+    docker compose -f infra/local/docker-compose.yml --profile s3 up -d simod prosimos merger bimp
+
 Uso, desde la raíz del repo y con los servicios levantados:
 
-    docker compose -f infra/local/docker-compose.yml up -d simod prosimos merger bimp
+    docker compose -f infra/local/docker-compose.yml up -d simod prosimos merger bimp   <- levanta los servicios para local
     docker compose -f infra/local/docker-compose.yml ps
     python scripts/demo_base_components.py
 

@@ -8,7 +8,7 @@ import logging
 import time
 from pathlib import Path
 
-from shared.data_access import LocalDiskStore
+from shared.data_access import create_store
 from shared.runtime import (
     ComponentSpec, OutputSpec, ParamSpec, Runtime, TaskFailure, TaskSpec, serve,
 )
@@ -61,7 +61,7 @@ component = ComponentSpec(
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    serve(Runtime(component, LocalDiskStore()))
+    serve(Runtime(component, create_store()))
 
 
 if __name__ == "__main__":

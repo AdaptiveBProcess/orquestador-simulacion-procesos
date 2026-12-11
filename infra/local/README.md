@@ -74,8 +74,26 @@ docker compose -f infra/local/docker-compose.yml exec producer ls /data/store
 |---|---|---|
 | `PYTHON_VERSION` | `3.9` | Versión de Python de la imagen. Prueba `3.11` (la de la imagen de Simod) para confirmar que `shared/` funciona en ambas |
 | `ORQ_STOP_GRACE` | `30s` | Tiempo que Docker espera antes de terminar el contenedor a la fuerza |
+| `ORQ_STORE_BACKEND` | `local` | Backend del almacén: `local` (volumen compartido) o `s3` (S3/MinIO). Requiere `ORQ_S3_BUCKET`, `ORQ_S3_ACCESS_KEY`, `ORQ_S3_SECRET_KEY`, `ORQ_S3_ENDPOINT_URL` (para MinIO), `ORQ_S3_REGION`, `ORQ_S3_PREFIX` |
+| `ORQ_S3_ENDPOINT_URL` | *(requerido para s3)* | Endpoint S3/MinIO (p.ej. `http://minio:9000`) |
+| `ORQ_S3_BUCKET` | *(requerido para s3)* | Nombre del bucket |
+| `ORQ_S3_ACCESS_KEY` / `ORQ_S3_SECRET_KEY` | *(requerido para s3)* | Credenciales S3 |
+| `ORQ_S3_REGION` | `us-east-1` | Región S3 |
+| `ORQ_S3_PREFIX` | *(vacío)* | Prefijo opcional en las claves S3 |
 
 Ejemplo: `$env:PYTHON_VERSION = "3.11"; docker compose -f infra/local/docker-compose.yml up --build -d`.
+
+Para usar MinIO local en desarrollo:
+
+```
+$env:ORQ_STORE_BACKEND = "s3"
+$env:ORQ_S3_ENDPOINT_URL = "http://host.docker.internal:9000"
+$env:ORQ_S3_BUCKET = "orq-store"
+$env:ORQ_S3_ACCESS_KEY = "minioadmin"
+$env:ORQ_S3_SECRET_KEY = "minioadmin"
+$env:ORQ_S3_REGION = "us-east-1"
+docker compose -f infra/local/docker-compose.yml up --build -d
+```
 
 ## Decisiones de esta composición
 

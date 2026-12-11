@@ -9,7 +9,7 @@
 FROM eclipse-temurin:8-jdk-jammy
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 \
+    && apt-get install -y --no-install-recommends python3 python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
@@ -19,7 +19,13 @@ ENV PYTHONUNBUFFERED=1 \
     ORQ_HTTP_HOST=0.0.0.0 \
     ORQ_HTTP_PORT=8000
 
+COPY shared/deploy/requirements.txt /tmp/shared_requirements.txt
 COPY legacy/DeclarativeProcessSimulation/GenerativeLSTM/external_tools/bimp/qbp-simulator-engine.jar /opt/bimp/qbp-simulator-engine.jar
+
+# Usamos uv (más rápido que pip) para la instalación de dependencias.
+RUN pip install --no-cache-dir uv \
+    && uv pip install --system --no-cache -r /tmp/shared_requirements.txt \
+    && rm -rf /tmp/shared_requirements.txt
 
 RUN mkdir -p /data/store /app
 WORKDIR /app
