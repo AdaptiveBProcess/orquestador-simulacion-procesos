@@ -7,11 +7,11 @@ Las dos reciben `config` (declarative.simod_config) y producen `modelo`
 (declarative.simulation_model): el contenido de `best_result` de Simod.
 """
 import os
-import shlex
 import shutil
 from pathlib import Path
 
 from shared.runtime import ComponentSpec, InputSpec, OutputSpec, ParamSpec, TaskFailure, TaskSpec
+from shared.runtime.process import command_available, log_tail
 
 from components.simod.tool import event_log as elog
 from components.simod.tool import simod_config as scfg
@@ -53,7 +53,7 @@ def _resolve(ctx):
 
 def _preconditions(ctx):
     problems = []
-    if not runner.command_available(_command()):
+    if not command_available(_command()):
         problems.append("no se encontró el comando de Simod")
     if not Path(_home()).is_dir():
         problems.append("no existe el directorio de trabajo de Simod")
@@ -107,12 +107,15 @@ def _discover(ctx, scenario):
     best, run_dir = runner.locate_results(output_dir)
     evidence = run_dir or output_dir
 
+    if result.interrupted:
+        raise TaskFailure("interrupted", "el servicio se detuvo mientras Simod se ejecutaba",
+                          retryable=True, outputs=_partial(ctx, evidence, log_path, scenario, log_name))
     if result.timed_out:
         raise TaskFailure("timeout", "Simod superó el límite de %s s y fue detenido" % ctx.params["timeout_segundos"],
                           outputs=_partial(ctx, evidence, log_path, scenario, log_name))
     if result.returncode != 0:
         raise TaskFailure("simod_failed", "Simod terminó con código %s: %s" % (
-                              result.returncode, runner.log_tail(log_path)),
+                              result.returncode, log_tail(log_path)),
                           outputs=_partial(ctx, evidence, log_path, scenario, log_name))
 
     files = runner.model_files(best)

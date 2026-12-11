@@ -10,7 +10,8 @@ from pathlib import Path
 from shared.runtime import ComponentSpec, InputSpec, OutputSpec, ParamSpec, TaskFailure, TaskSpec
 from shared.runtime.process import log_tail, run_process
 
-from components.trainer.tool import event_log, model_io
+from components.trainer.tool import event_log
+from shared.contracts import model_io
 
 DEFAULT_LEGACY = "/opt/legacy"
 TRAINING_FILENAME = "event_log.csv"
