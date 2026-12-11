@@ -10,9 +10,16 @@ no una configuración ni un resultado de baseline.
 Las entradas se registran desde Declarative. Todos los servicios corren como root sobre
 el volumen compartido (D38), así que no se ajustan permisos.
 
+Antes de iniciar se puede configurar el servicios de almacenamiento:
+    Local: cp infra/local/.env.local infra/local/.env
+
+    S3/MinIO:
+    cp infra/local/.env.s3 infra/local/.env   <- Aún está en desarrollo, no se recomienda usarlo.
+    docker compose -f infra/local/docker-compose.yml --profile s3 up -d declarative trainer predictor simod merger prosimos bimp
+
 Uso desde la raíz, con Docker Compose disponible:
 
-    docker compose -f infra/local/docker-compose.yml up --build -d declarative trainer predictor simod merger prosimos bimp
+    docker compose -f infra/local/docker-compose.yml up --build -d declarative trainer predictor simod merger prosimos bimp <- En local
     python scripts/demo_full_pipeline.py
 
 Para parar los contendores:

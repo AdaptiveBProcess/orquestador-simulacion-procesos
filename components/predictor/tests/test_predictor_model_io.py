@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from components.predictor.tool import model_io
+from shared.contracts import model_io
 
 
 class PredictorModelIoTests(unittest.TestCase):

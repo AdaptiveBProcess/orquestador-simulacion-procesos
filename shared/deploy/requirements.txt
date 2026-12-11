@@ -1,0 +1,3 @@
+# Dependencias compartidas para todos los componentes (runtime, data_access, etc.).
+# Los componentes específicos añaden las suyas en sus propios requirements.txt.
+boto3>=1.35.0

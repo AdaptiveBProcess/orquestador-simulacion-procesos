@@ -6,6 +6,12 @@ Es importante haber corrido previamente el entrenamiento y tener disponible un p
 de `demo_resultados/full_pipeline/` y prepara `demo_resultados/model_demo` copiando su paquete de modelo.
 Si `demo_resultados/model_demo` ya existe, se conserva y se usa como está.
 
+Antes de iniciar se puede configurar el servicios de almacenamiento:
+    Local: cp infra/local/.env.local infra/local/.env
+
+    S3/MinIO:
+    cp infra/local/.env.s3 infra/local/.env   <- Aún está en desarrollo, no se recomienda usarlo.
+    docker compose -f infra/local/docker-compose.yml --profile s3 up -d declarative predictor simod merger prosimos bimp  <- En local
 
 Uso con los servicios activos (Trainer no es necesario):
 
@@ -21,7 +27,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parentd
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 

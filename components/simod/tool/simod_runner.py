@@ -1,76 +1,25 @@
-"""Ejecución de Simod como subproceso y localización de sus resultados."""
-import os
+"""Ejecución de Simod y localización de sus resultados.
+
+La ejecución del subproceso vive en shared.runtime.process (run_process), igual
+que en BIMP y Prosimos; aquí solo queda lo específico de Simod: armar el comando
+y localizar `best_result` dentro de la carpeta de salida.
+"""
 import shlex
-import signal
-import subprocess
-import time
 from pathlib import Path
 
-
-class SimodResult(object):
-    def __init__(self, returncode, timed_out, log_path):
-        self.returncode = returncode
-        self.timed_out = timed_out
-        self.log_path = log_path
-
-
-def command_available(command):
-    """Comprueba que el primer elemento del comando existe en el PATH."""
-    import shutil
-    parts = shlex.split(command)
-    return bool(parts) and shutil.which(parts[0]) is not None
+from shared.runtime.process import ProcessResult, run_process
 
 
 def run_simod(command, home, config_path, output_dir, log_path, timeout,
               on_tick=None, tick_every=30.0, poll=0.5):
     """Ejecuta `<command> --configuration <config> --output <dir>` con `home` como cwd.
 
-    Devuelve un SimodResult. Si se supera `timeout` segundos, termina el grupo de procesos.
+    Devuelve un ProcessResult. Si se supera `timeout` segundos, run_process
+    termina el grupo de procesos y marca timed_out.
     """
     argv = shlex.split(command) + ["--configuration", str(config_path), "--output", str(output_dir)]
     Path(output_dir).mkdir(parents=True, exist_ok=True)
-    extra = {"start_new_session": True} if os.name == "posix" else {}
-    started = time.monotonic()
-    last_tick = started
-    timed_out = False
-    with open(str(log_path), "wb") as log:
-        process = subprocess.Popen(argv, cwd=str(home), stdout=log, stderr=subprocess.STDOUT, **extra)
-        while process.poll() is None:
-            now = time.monotonic()
-            if now - started > timeout:
-                timed_out = True
-                _terminate(process)
-                break
-            if on_tick is not None and now - last_tick >= tick_every:
-                on_tick(int(now - started))
-                last_tick = now
-            time.sleep(poll)
-    return SimodResult(process.returncode, timed_out, Path(log_path))
-
-
-def _terminate(process):
-    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
-        try:
-            if hasattr(os, "killpg"):
-                os.killpg(process.pid, sig)
-            else:
-                process.kill()
-        except (ProcessLookupError, PermissionError):
-            return
-        try:
-            process.wait(timeout=wait)
-            return
-        except subprocess.TimeoutExpired:
-            continue
-
-
-def log_tail(log_path, lines=15, max_chars=1500):
-    try:
-        text = Path(log_path).read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
-    tail = "\n".join(text.strip().splitlines()[-lines:])
-    return tail[-max_chars:]
+    return run_process(argv, home, log_path, timeout, on_tick=on_tick, tick_every=tick_every, poll=poll)
 
 
 def locate_results(output_dir):

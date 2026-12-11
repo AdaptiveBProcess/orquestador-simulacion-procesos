@@ -4,7 +4,7 @@
         --log-name PurchasingExample --source /ruta/a/la/carpeta
 
 Imprime la referencia del artefacto como JSON. Sin --run, crea una corrida nueva.
-Almacén: --store, o la variable ORQ_STORE_PATH, o ./local_store.
+Almacén: --store (raíz para local), o --backend (local|s3), o variables de entorno.
 """
 import argparse
 import json
@@ -12,7 +12,7 @@ import sys
 
 from .errors import DataAccessError
 from .ids import new_id
-from .local_disk import LocalDiskStore
+from .factory import create_store
 
 
 def main(argv=None):
@@ -20,7 +20,8 @@ def main(argv=None):
     parser.add_argument("--type", required=True, help="tipo del catálogo, por ejemplo declarative.event_log")
     parser.add_argument("--source", required=True, help="carpeta con el contenido del artefacto")
     parser.add_argument("--run", help="run_id; por defecto, una corrida nueva")
-    parser.add_argument("--store", help="raíz del almacén")
+    parser.add_argument("--store", help="raíz del almacén (solo backend local)")
+    parser.add_argument("--backend", choices=["local", "s3"], help="backend de almacenamiento (por defecto: local, o variable ORQ_STORE_BACKEND)")
     parser.add_argument("--log-name")
     parser.add_argument("--scenario", choices=["AS-IS", "TO-BE"])
     parser.add_argument("--variant")
@@ -38,7 +39,8 @@ def main(argv=None):
         run_id, _, artifact_id = item.partition(":")
         depends.append({"run_id": run_id, "artifact_id": artifact_id})
     try:
-        ref = LocalDiskStore(root=args.store).guardar(
+        store = create_store(backend=args.backend, root=args.store)
+        ref = store.guardar(
             run_id=args.run or new_id("run"), producer="usuario", type=args.type,
             status="completo", source_dir=args.source, log_name=args.log_name,
             scenario=args.scenario, rule=rule, variant=args.variant,

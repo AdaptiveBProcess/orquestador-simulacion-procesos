@@ -1,7 +1,7 @@
 """Arranque del servicio Merger: `python -m components.merger.adapter.service`."""
 import logging
 
-from shared.data_access import LocalDiskStore
+from shared.data_access import create_store
 from shared.runtime import Runtime, serve
 
 from components.merger.adapter.component import component
@@ -9,7 +9,7 @@ from components.merger.adapter.component import component
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    serve(Runtime(component, LocalDiskStore()))
+    serve(Runtime(component, create_store()))
 
 
 if __name__ == "__main__":
