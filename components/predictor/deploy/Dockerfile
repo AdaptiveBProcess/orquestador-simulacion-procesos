@@ -15,18 +15,22 @@ ENV PYTHONUNBUFFERED=1 \
     ORQ_PREDICTOR_LEGACY=/opt/legacy \
     TF_CPP_MIN_LOG_LEVEL=3
 
+COPY shared/deploy/requirements.txt /tmp/shared_requirements.txt
 COPY components/predictor/deploy/requirements.txt components/predictor/deploy/constraints.txt /tmp/
 
 # git: el paquete externo `support_modules` (readers, utils, analyzers) se instala desde GitHub, fijado al commit
 # de requirements.txt del repo original y SIN sus dependencias (arrastra pm4py, que sube NumPy a 2.x).
 # build-essential: algunas dependencias de pm4py se compilan; se quita al terminar.
+# Usamos uv (más rápido que pip) para la instalación de dependencias.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git build-essential \
-    && pip install --no-cache-dir -c /tmp/constraints.txt -r /tmp/requirements.txt \
-    && pip install --no-cache-dir -c /tmp/constraints.txt --no-deps \
+    && pip install --no-cache-dir uv \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt -r /tmp/shared_requirements.txt \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt -r /tmp/requirements.txt \
+    && uv pip install --system --no-cache -c /tmp/constraints.txt --no-deps \
          "git+https://github.com/Mcamargo85/support_modules.git@1d123266fb127069b752fad0bb79bd74c8fe3e7b" \
     && apt-get purge -y --auto-remove build-essential \
-    && rm -rf /var/lib/apt/lists/* /tmp/requirements.txt /tmp/constraints.txt
+    && rm -rf /var/lib/apt/lists/* /tmp/requirements.txt /tmp/constraints.txt /tmp/shared_requirements.txt
 
 RUN mkdir -p /data/store /app /opt/legacy
 WORKDIR /app

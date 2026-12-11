@@ -1,7 +1,21 @@
 # Composición local de los servicios de ejemplo (paso 6.8).
 # Uso, desde la raíz del repo:
 #   docker compose -f infra/local/docker-compose.yml up --build -d
+#   docker compose -f infra/local/docker-compose.yml --profile s3 up --build -d   # con MinIO
+#
+# Backends de almacén:
+# - local (por defecto): usa volumen compartido `store:/data/store`
+# - s3: usa S3/MinIO (requiere variables ORQ_S3_*; usa `cp .env.s3 .env` y profile `s3`)
 name: orq-local
+
+x-common-env: &common_env
+  ORQ_STORE_BACKEND: ${ORQ_STORE_BACKEND:-local}
+  ORQ_S3_ENDPOINT_URL: ${ORQ_S3_ENDPOINT_URL:-}
+  ORQ_S3_BUCKET: ${ORQ_S3_BUCKET:-}
+  ORQ_S3_ACCESS_KEY: ${ORQ_S3_ACCESS_KEY:-}
+  ORQ_S3_SECRET_KEY: ${ORQ_S3_SECRET_KEY:-}
+  ORQ_S3_REGION: ${ORQ_S3_REGION:-us-east-1}
+  ORQ_S3_PREFIX: ${ORQ_S3_PREFIX:-}
 
 x-examples: &examples
   build:
@@ -13,6 +27,8 @@ x-examples: &examples
   volumes:
     - store:/data/store
   stop_grace_period: ${ORQ_STOP_GRACE:-30s}
+  environment:
+    <<: *common_env
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
     interval: 5s
@@ -39,6 +55,8 @@ services:
     volumes:
       - store:/data/store
     stop_grace_period: ${ORQ_STOP_GRACE_SIMOD:-60s}
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -55,6 +73,8 @@ services:
     volumes:
       - store:/data/store
     stop_grace_period: ${ORQ_STOP_GRACE_PROSIMOS:-60s}
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -70,6 +90,8 @@ services:
     image: orq-merger:local
     volumes:
       - store:/data/store
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -86,6 +108,8 @@ services:
     volumes:
       - store:/data/store
     stop_grace_period: ${ORQ_STOP_GRACE_BIMP:-60s}
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -101,6 +125,8 @@ services:
     image: orq-declarative:local
     volumes:
       - store:/data/store
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -118,6 +144,8 @@ services:
       - store:/data/store
     mem_limit: ${ORQ_PREDICTOR_MEM:-8g}
     stop_grace_period: ${ORQ_STOP_GRACE_PREDICTOR:-120s}
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -133,6 +161,8 @@ services:
     image: orq-trainer:local
     volumes:
       - store:/data/store
+    environment:
+      <<: *common_env
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 5s
@@ -142,5 +172,26 @@ services:
     ports:
       - "127.0.0.1:8009:8000"
 
+  minio:
+    image: minio/minio:RELEASE.2024-01-16T16-07-38Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    profiles:
+      - s3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   store:
+  minio_data:

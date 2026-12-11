@@ -6,9 +6,12 @@ from .errors import (
 from .ids import is_valid_id, is_valid_ref, new_id
 from .interface import ArtifactStore
 from .local_disk import LocalDiskStore
+from .s3_store import S3ArtifactStore
+from .factory import create_store
 
 __all__ = [
-    "ArtifactStore", "LocalDiskStore", "new_id", "is_valid_id", "is_valid_ref",
+    "ArtifactStore", "LocalDiskStore", "S3ArtifactStore", "create_store", "new_id",
+    "is_valid_id", "is_valid_ref",
     "DataAccessError", "ArtifactNotFound", "InvalidMetadata", "IntegrityError",
     "ConflictError", "BackendUnavailable",
 ]
