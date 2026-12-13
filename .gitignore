@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 demo_resultados/
 .env
+TASK_MEMORY.md

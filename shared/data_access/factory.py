@@ -2,7 +2,6 @@
 import os
 from .interface import ArtifactStore
 from .local_disk import LocalDiskStore
-from .s3_store import S3ArtifactStore
 
 
 ENV_BACKEND = "ORQ_STORE_BACKEND"
@@ -24,6 +23,8 @@ def create_store(backend: str = None, **kwargs) -> ArtifactStore:
         root = kwargs.get("root") or os.environ.get(ENV_ROOT)
         return LocalDiskStore(root=root, registry_path=kwargs.get("registry_path"))
     if chosen == "s3":
+        # Import condicional para no requerir boto3 si no se usa
+        from .s3_store import S3ArtifactStore
         return S3ArtifactStore(
             client=kwargs.get("client"),
             registry_path=kwargs.get("registry_path"),
