@@ -19,6 +19,7 @@ from orchestrator.agents.base import AgentError
 from orchestrator.agents.llm_provider import LLMProvider, LLMProviderError
 from orchestrator.engine.workflow import FlowNode, Workflow, NodeState
 from orchestrator.engine.flows import FLOW_REFERENCE
+from shared.data_access.ids import is_valid_ref
 
 SYSTEM_PROMPT_TEMPLATE = """Eres el Agente Supervisor de un sistema multiagente desacoplado de simulación y descubrimiento de procesos (ProyectoOrquidIA).
 
@@ -32,6 +33,12 @@ Tu trabajo es ayudar al usuario a coordinar tareas de simulación, entrenamiento
 2. Cada tarea se ejecuta dentro de una corrida (`run_id`). Si el usuario no indica un `run_id`, el sistema generará uno nuevo.
 3. Si una tarea responde `fallida` o `parcial`, explica la causa de forma clara al usuario (usando `error.message` o el método `explain` del componente) y sugiere alternativas (como reintentar o ajustar parámetros).
 4. Sé directo, amable y conciso en tus explicaciones.
+
+## Punto de decisión: entrenar o reutilizar un modelo
+Al iniciar el flujo se detiene antes de ejecutar tareas. Pregunta si se debe
+entrenar un modelo con Trainer o reutilizar un paquete previamente subido como
+`declarative.model_package`. Para reutilizarlo, pide una referencia de artefacto
+válida y pásala como `modelo` a `decidir_modelo`.
 
 ## Punto de decisión: Prosimos vs BIMP
 Tras ejecutar el nodo `fusionar` (Merger), el flujo se detiene en estado `en_decision`. El Supervisor DEBE preguntar al usuario qué simulador ejecutar:
@@ -135,6 +142,39 @@ class Supervisor(object):
                 "required": ["decision", "run_id"],
             },
         })
+        tools_schema.append({
+            "name": "decidir_modelo",
+            "description": (
+                "Elige entre entrenar un modelo con Trainer o continuar con un "
+                "artefacto declarative.model_package previamente subido."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "decision": {
+                        "type": "string",
+                        "enum": ["entrenar", "modelo_preentrenado"],
+                    },
+                    "run_id": {
+                        "type": "string",
+                        "description": "ID de la corrida pausada en la decisión de modelo.",
+                    },
+                    "modelo": {
+                        "type": "object",
+                        "description": (
+                            "Referencia del paquete previamente registrado: "
+                            "{\"run_id\": \"...\", \"artifact_id\": \"...\"}. "
+                            "Obligatoria con modelo_preentrenado."
+                        ),
+                        "properties": {
+                            "run_id": {"type": "string"},
+                            "artifact_id": {"type": "string"},
+                        },
+                    },
+                },
+                "required": ["decision", "run_id"],
+            },
+        })
         return tools_schema
 
     def chat(self, user_message, max_turns=5):
@@ -194,8 +234,18 @@ class Supervisor(object):
                     elif tool_name == "ejecutar_flujo":
                         external_refs = arguments.get("external_refs")
                         resultados = self.ejecutar_flujo(external_refs=external_refs)
+                        pendiente = next(
+                            (nodo for nodo, resultado in resultados.items()
+                             if resultado["state"] == NodeState.EN_DECISION),
+                            None,
+                        )
                         result_payload = {
-                            "status": "exitosa",
+                            "status": self._estado_resultados(resultados),
+                            "decision_pendiente": pendiente,
+                            "run_id": next(
+                                (r.get("run_id") for r in resultados.values() if r.get("run_id")),
+                                None,
+                            ),
                             "resultados": {
                                 nodo: {"state": r["state"], "status": r["status"]}
                                 for nodo, r in resultados.items()
@@ -210,8 +260,15 @@ class Supervisor(object):
                             # Reanudar el flujo pausado con la decisión del usuario
                             try:
                                 resultados = self.ejecutar_flujo(decision_result=decision, run_id=run_id)
+                                pendiente = next(
+                                    (nodo for nodo, resultado in resultados.items()
+                                     if resultado["state"] == NodeState.EN_DECISION),
+                                    None,
+                                )
                                 result_payload = {
-                                    "status": "exitosa",
+                                    "status": self._estado_resultados(resultados),
+                                    "decision_pendiente": pendiente,
+                                    "run_id": run_id,
                                     "resultados": {
                                         nodo: {"state": r["state"], "status": r["status"]}
                                         for nodo, r in resultados.items()
@@ -219,6 +276,32 @@ class Supervisor(object):
                                 }
                             except Exception as exc:
                                 result_payload = {"error": {"code": "execution_error", "message": str(exc)}}
+                    elif tool_name == "decidir_modelo":
+                        decision = arguments.get("decision")
+                        run_id = arguments.get("run_id")
+                        model_ref = arguments.get("modelo")
+                        try:
+                            resultados = self.ejecutar_flujo(
+                                decision_result=decision,
+                                model_ref=model_ref,
+                                run_id=run_id,
+                            )
+                            pendiente = next(
+                                (nodo for nodo, resultado in resultados.items()
+                                 if resultado["state"] == NodeState.EN_DECISION),
+                                None,
+                            )
+                            result_payload = {
+                                "status": self._estado_resultados(resultados),
+                                "decision_pendiente": pendiente,
+                                "run_id": run_id,
+                                "resultados": {
+                                    nodo: {"state": r["state"], "status": r["status"]}
+                                    for nodo, r in resultados.items()
+                                },
+                            }
+                        except Exception as exc:
+                            result_payload = {"error": {"code": "execution_error", "message": str(exc)}}
                     else:
                         # Tarea de componente: mapear trainer_entrenar -> trainer.entrenar
                         tarea = tool_name.replace("_", ".", 1)
@@ -277,8 +360,21 @@ class Supervisor(object):
         return [{"name": p["name"], "service": p["service"], "task": p["task"]}
                 for p in FLOW_REFERENCE]
 
+    @staticmethod
+    def _estado_resultados(resultados):
+        estados = [resultado["state"] for resultado in resultados.values()]
+        if NodeState.EN_DECISION in estados:
+            return NodeState.EN_DECISION
+        if NodeState.FALLIDA in estados:
+            return NodeState.FALLIDA
+        if NodeState.PARCIAL in estados:
+            return NodeState.PARCIAL
+        if all(estado in (NodeState.EXITOSA, NodeState.OMITIDA) for estado in estados):
+            return NodeState.EXITOSA
+        return "en_curso"
+
     def ejecutar_flujo(self, flujo=None, external_refs=None, run_id=None, max_rondas=None,
-                         on_decision=None, decision_result=None):
+                         on_decision=None, decision_result=None, model_ref=None):
         """Ejecuta el flujo de referencia completo (todos los pasos).
 
         - `external_refs`: referencias de entrada del flujo (ej. {"log": ref}).
@@ -286,8 +382,8 @@ class Supervisor(object):
         - `max_rondas`: máximo número de rondas del motor (opcional).
         - `on_decision`: callback `opcion -> None` invocada cuando el flujo
           se detiene en un punto de decisión (p. ej. tras `fusionar`).
-        - `decision_result`: resultado de la decisión del usuario
-          (""prosimos"" o ""bimp"") para reanudar un flujo pausado.
+        - `decision_result`: "entrenar", "modelo_preentrenado", "prosimos" o "bimp".
+        - `model_ref`: referencia a un paquete de modelo previamente subido.
         Devuelve el dict de resultados por nodo.
 
         El parámetro `flujo` se mantiene por compatibilidad de firma; si se
@@ -299,19 +395,76 @@ class Supervisor(object):
         from shared.data_access.ids import new_id
         run_id = run_id or new_id("run")
         nodos = [self._nodo_desde_receta(p) for p in FLOW_REFERENCE]
+        decision_modelo = FlowNode(
+            name="seleccionar_modelo",
+            task="supervisor.seleccionar_modelo",
+            decision_point=True,
+        )
+        nodos.insert(0, decision_modelo)
         workflow = Workflow(nodos, run_id=run_id,
                             executor=lambda t, inputs=None, params=None, run_id=None: self.registry.call(
                                 t, inputs=inputs, params=params, run_id=run_id),
                             external_refs=external_refs)
 
-        # Si hay decision_result, significa que estamos reanudando un flujo pausado
-        if decision_result:
+        # La primera llamada pausa antes de ejecutar tareas para elegir la fuente del modelo.
+        if decision_result is None:
+            problemas = workflow.validate(external_refs)
+            if problemas:
+                raise ValueError("grafo invalido: %s" % "; ".join(problemas))
+            decision_modelo.state = NodeState.EN_DECISION
+            decision_modelo.record = {
+                "status": NodeState.EN_DECISION,
+                "decision_point": True,
+                "decision_kind": "modelo",
+                "pendiente": ("entrenar", "modelo_preentrenado"),
+                "run_id": run_id,
+            }
+            workflow._registrar_resultado(decision_modelo)
+            self._paused_workflows[run_id] = workflow
+            if on_decision and callable(on_decision):
+                on_decision("seleccionar_modelo")
+            return dict(workflow.results)
+
+        # Reanuda el modo de modelo o la decisión de simulador en el workflow guardado.
+        if decision_result in ("entrenar", "modelo_preentrenado"):
+            workflow = self._paused_workflows.get(run_id)
+            if workflow is None:
+                raise ValueError("no hay flujo en pausa para run_id: %s" % run_id)
+            decision_modelo = next(
+                (node for node in workflow.nodes if node.name == "seleccionar_modelo"),
+                None,
+            )
+            if decision_modelo is None or decision_modelo.state != NodeState.EN_DECISION:
+                raise ValueError("el flujo no está esperando una decisión de modelo")
+            if decision_result == "modelo_preentrenado":
+                if not is_valid_ref(model_ref):
+                    raise ValueError(
+                        "modelo_preentrenado requiere una referencia válida "
+                        "{run_id, artifact_id} de un modelo subido"
+                    )
+                workflow.external_refs["modelo"] = model_ref
+                workflow.nodes = [node for node in workflow.nodes if node.name != "entrenar"]
+            decision_modelo.state = NodeState.EXITOSA
+            decision_modelo.record = {
+                "status": NodeState.EXITOSA,
+                "decision_kind": "modelo",
+                "decision": decision_result,
+                "run_id": run_id,
+            }
+            if model_ref is not None and decision_result == "modelo_preentrenado":
+                decision_modelo.record["outputs"] = {"modelo": model_ref}
+            workflow._registrar_resultado(decision_modelo)
+            resultados = workflow.run(max_rondas=max_rondas)
+        elif decision_result in ("prosimos", "bimp"):
             workflow = self._paused_workflows.get(run_id)
             if workflow is None:
                 raise ValueError("no hay flujo en pausa para run_id: %s" % run_id)
             resultados = workflow.reanudar(decision_result, max_rondas=max_rondas)
         else:
-            resultados = workflow.run(external_refs=external_refs, max_rondas=max_rondas)
+            raise ValueError(
+                "decision inválida: %r (usa entrenar, modelo_preentrenado, prosimos o bimp)"
+                % decision_result
+            )
 
         # Detectar nodos en decisión pendiente (p. ej. tras fusionar)
         for nodo, res in resultados.items():
@@ -321,4 +474,6 @@ class Supervisor(object):
                 if on_decision and callable(on_decision):
                     on_decision(nodo)
 
+        if not any(res["state"] == NodeState.EN_DECISION for res in resultados.values()):
+            self._paused_workflows.pop(run_id, None)
         return resultados

@@ -224,10 +224,16 @@ async def handle_chat_message(websocket: WebSocket, data: dict):
 async def handle_run_decision(websocket: WebSocket, run_id: str, data: dict):
     """Procesa decisión del usuario para un run en pausa."""
     decision = data.get("decision")
-    if decision not in ("prosimos", "bimp"):
+    if decision not in ("entrenar", "modelo_preentrenado", "prosimos", "bimp"):
         await manager.broadcast_run(run_id, WSMessage(
             type="error",
-            payload=WSError(code="invalid_decision", message="decision debe ser 'prosimos' o 'bimp'").model.dump()
+            payload=WSError(
+                code="invalid_decision",
+                message=(
+                    "decision debe ser 'entrenar', 'modelo_preentrenado', "
+                    "'prosimos' o 'bimp'"
+                ),
+            ).model.dump()
         ))
         return
 
@@ -238,6 +244,7 @@ async def handle_run_decision(websocket: WebSocket, run_id: str, data: dict):
         resultados = supervisor.ejecutar_flujo(
             decision_result=decision,
             run_id=run_id,
+            model_ref=data.get("modelo"),
         )
 
         states = [r["state"] for r in resultados.values()]

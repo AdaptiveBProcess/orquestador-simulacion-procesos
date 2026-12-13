@@ -13,6 +13,8 @@ estructurados. Cada paso declara:
 
 Esta receta es reutilizable por el motor (8.5.1) y por el Supervisor (8.5.4).
 Sigue el flujo de referencia del contrato (§ "Flujo de referencia del primer caso").
+El Supervisor solicita antes del primer paso si debe ejecutar Trainer o consumir
+un paquete `declarative.model_package` que ya se haya subido.
 """
 
 FLOW_REFERENCE = [

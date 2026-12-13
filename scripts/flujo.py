@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Carga entradas de baseline, ejecuta /runs y resuelve la decisión de simulador."""
+"""Carga entradas, ejecuta el flujo y resuelve sus decisiones.
+
+Desde la raíz del proyecto:
+    python scripts/flujo.py
+
+El flujo pregunta si entrenar o subir/reutilizar un paquete de modelo y, después,
+si ejecutar Prosimos o BIMP. Consulta --help para las opciones no interactivas.
+"""
 import argparse
 import json
 import subprocess
@@ -25,6 +32,7 @@ DEFAULT_CONFIG_TOBE = (
 )
 DEFAULT_COMPOSE = ROOT / "infra" / "local" / "docker-compose.yml"
 DEFAULT_RULE = "Send Request for Quotation to Supplier >> Analyze Request for Quotation"
+REQUIRED_COMPONENTS = ("declarative", "predictor", "simod", "merger", "prosimos", "bimp")
 
 
 class FlowError(Exception):
@@ -71,6 +79,20 @@ def api_request(method, url, payload=None, timeout=10):
         raise FlowError("HTTP %d en %s: %s" % (exc.code, url, detail)) from exc
     except (URLError, TimeoutError) as exc:
         raise FlowError("no se pudo acceder a %s: %s" % (url, exc)) from exc
+
+
+def check_components(api, include_trainer=False):
+    response = api_request("GET", api.rstrip("/") + "/components", timeout=30)
+    available = {
+        item.get("name"): item.get("healthy", False)
+        for item in response.get("components", [])
+    }
+    required = list(REQUIRED_COMPONENTS)
+    if include_trainer:
+        required.append("trainer")
+    unavailable = [name for name in required if not available.get(name)]
+    if unavailable:
+        raise FlowError("componentes no disponibles: %s" % ", ".join(unavailable))
 
 
 def check_inputs(args):
@@ -189,6 +211,80 @@ def register_inputs(args, compose_file, log_name):
     }
 
 
+def register_pretrained_model(model_folder, compose_file, log_name, log_ref):
+    """Valida y registra un paquete de modelo para reutilizarlo en un flujo."""
+    model_folder = Path(model_folder).expanduser().resolve()
+    if not model_folder.is_dir():
+        raise FlowError("no existe la carpeta del modelo preentrenado: %s" % model_folder)
+
+    from shared.contracts.model_io import ModelPackageError, inspect_model_package
+
+    try:
+        model_info = inspect_model_package(model_folder)
+    except (ModelPackageError, OSError, TypeError, ValueError, KeyError) as exc:
+        raise FlowError("paquete de modelo inválido: %s" % exc) from exc
+    expected_asis_log = log_name + "_ASIS.csv"
+    if model_info["asis_log"].name != expected_asis_log:
+        raise FlowError(
+            "el paquete debe incluir parameters/%s para este log" % expected_asis_log
+        )
+
+    stage = "/tmp/orq_flow_%s/pretrained" % log_ref["run_id"]
+    remote_model = stage + "/" + model_folder.name
+    try:
+        _compose(compose_file, "exec", "-T", "declarative", "mkdir", "-p", stage)
+        _compose(
+            compose_file, "cp", str(model_folder),
+            "declarative:%s/" % stage,
+        )
+        return _register(
+            compose_file,
+            log_ref["run_id"],
+            log_name,
+            "declarative.model_package",
+            remote_model,
+            depends_on=log_ref,
+        )
+    finally:
+        command = [
+            "docker", "compose", "-f", str(compose_file),
+            "exec", "-T", "declarative", "rm", "-rf",
+            "/tmp/orq_flow_%s" % log_ref["run_id"],
+        ]
+        try:
+            cleanup = subprocess.run(
+                command,
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except FileNotFoundError as exc:
+            print("Aviso: no pude limpiar los archivos temporales: %s" % exc, file=sys.stderr)
+        else:
+            if cleanup.returncode:
+                detail = (cleanup.stderr or cleanup.stdout or "").strip()
+                print("Aviso: no pude limpiar los archivos temporales: %s" % detail, file=sys.stderr)
+
+
+def prompt_model_choice():
+    while True:
+        try:
+            answer = input(
+                "Modelo: [T]renar con Trainer o [P] usar modelo preentrenado: "
+            ).strip().lower()
+        except EOFError as exc:
+            raise FlowError(
+                "usa --modo-modelo entrenar o --modo-modelo modelo_preentrenado"
+            ) from exc
+        if answer in ("t", "entrenar"):
+            return "entrenar"
+        if answer in ("p", "preentrenado", "modelo_preentrenado"):
+            return "modelo_preentrenado"
+        print("Opción inválida. Escribe T/entrenar o P/modelo_preentrenado.")
+
+
 def prompt_decision():
     while True:
         try:
@@ -232,13 +328,7 @@ def run(args):
     health = api_request("GET", api + "/health")
     if health.get("status") != "ok":
         raise FlowError("el API no está saludable: %s" % health)
-    components = api_request("GET", api + "/components", timeout=30)
-    unavailable = [
-        item["name"] for item in components.get("components", [])
-        if not item.get("healthy")
-    ]
-    if unavailable:
-        raise FlowError("componentes no disponibles: %s" % ", ".join(unavailable))
+    check_components(api)
 
     print("Registrando log y configuraciones de %s..." % log_name)
     external_refs = register_inputs(args, compose_file, log_name)
@@ -256,13 +346,47 @@ def run(args):
     )
     print_run(result)
 
-    if result.get("status") == "en_decision":
-        decision = args.decision or prompt_decision()
+    while result.get("status") == "en_decision":
+        pending = [
+            name for name, node in (result.get("resultados") or {}).items()
+            if node.get("state") == "en_decision"
+        ]
+        if pending == ["seleccionar_modelo"]:
+            decision = args.modo_modelo or prompt_model_choice()
+            payload = {"decision": decision, "run_id": flow_run_id}
+            if decision == "modelo_preentrenado":
+                model_folder = args.modelo_preentrenado
+                if model_folder is None:
+                    try:
+                        model_path = input(
+                            "Ruta de la carpeta del modelo preentrenado: "
+                        ).strip()
+                    except EOFError as exc:
+                        raise FlowError(
+                            "indica --modelo-preentrenado con la carpeta del modelo"
+                        ) from exc
+                    if not model_path:
+                        raise FlowError("debes indicar la carpeta del modelo preentrenado")
+                    model_folder = Path(model_path)
+                model_ref = register_pretrained_model(
+                    model_folder, compose_file, log_name, external_refs["log"],
+                )
+                payload["modelo"] = model_ref
+            else:
+                check_components(api, include_trainer=True)
+        elif pending == ["fusionar"]:
+            decision = args.decision or prompt_decision()
+            payload = {"decision": decision, "run_id": flow_run_id}
+        else:
+            raise FlowError(
+                "el flujo quedó en una decisión desconocida: %s" % ", ".join(pending)
+            )
+
         print("\nReanudando con %s..." % decision)
         result = api_request(
             "POST",
-            "%s/runs/%s/decidir" % (api, result["run_id"]),
-            {"decision": decision, "run_id": result["run_id"]},
+            "%s/runs/%s/decidir" % (api, flow_run_id),
+            payload,
             timeout=args.timeout,
         )
         print_run(result)
@@ -284,6 +408,14 @@ def main(argv=None):
     parser.add_argument("--config-tobe", type=Path, default=DEFAULT_CONFIG_TOBE)
     parser.add_argument("--path", default=DEFAULT_RULE, help="ruta de actividades de la regla declarativa")
     parser.add_argument("--variation", default="=1", help="variación de la regla, por ejemplo =1")
+    parser.add_argument(
+        "--modo-modelo", choices=("entrenar", "modelo_preentrenado"),
+        help="resuelve sin prompt la decisión inicial del modelo",
+    )
+    parser.add_argument(
+        "--modelo-preentrenado", type=Path,
+        help="carpeta local del modelo que se subirá si eliges modelo_preentrenado",
+    )
     parser.add_argument("--decision", choices=("prosimos", "bimp"), help="elige sin prompt interactivo")
     parser.add_argument(
         "--timeout", type=int, default=43200,

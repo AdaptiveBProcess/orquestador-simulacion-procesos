@@ -202,8 +202,8 @@ class APIRunsTests(unittest.TestCase):
         self.provider = ScriptedProvider([])
         self.client = make_test_client(provider=self.provider, registry=self.registry)
 
-    def test_create_run_basic(self):
-        """Ejecuta flujo completo sin decisión (todos nodos exitosos)."""
+    def test_create_run_pausa_para_elegir_modelo(self):
+        """El flujo espera la elección de modelo antes de iniciar tareas."""
         refs = {
             "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
             "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
@@ -217,12 +217,19 @@ class APIRunsTests(unittest.TestCase):
         self.assertIn("run_id", data)
         self.assertIn("status", data)
         self.assertIn("resultados", data)
-        # Como el flujo incluye fusionar (decision_point), debería pausarse en en_decision
         self.assertEqual(data["status"], "en_decision")
+        self.assertEqual(data["resultados"]["seleccionar_modelo"]["state"], "en_decision")
+        self.assertEqual(self.registry.get_calls(), [])
 
     def test_create_run_con_run_id_propio(self):
         """Permite pasar run_id personalizado."""
-        refs = {"log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"}}
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
         resp = self.client.post("/runs", json={"external_refs": refs, "run_id": "run_mi_corrida"})
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -230,7 +237,13 @@ class APIRunsTests(unittest.TestCase):
 
     def test_get_run_pausado(self):
         """Recupera estado de run en pausa."""
-        refs = {"log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"}}
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
         create_resp = self.client.post("/runs", json={"external_refs": refs, "run_id": "run_test_123"})
         self.assertEqual(create_resp.status_code, 200)
 
@@ -259,11 +272,73 @@ class APIDecidirSimuladorTests(unittest.TestCase):
         self.provider = ScriptedProvider([])
         self.client = make_test_client(provider=self.provider, registry=self.registry)
 
+    def _create_run(self, run_id):
+        response = self._create_model_paused_run(run_id)
+        self.assertEqual(response.status_code, 200)
+        model_response = self.client.post(
+            "/runs/%s/decidir" % run_id,
+            json={"decision": "entrenar", "run_id": run_id},
+        )
+        self.assertEqual(model_response.status_code, 200)
+        self.assertEqual(model_response.json()["status"], "en_decision")
+
+    def _create_model_paused_run(self, run_id):
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
+        return self.client.post(
+            "/runs", json={"external_refs": refs, "run_id": run_id},
+        )
+
+    def test_decidir_modelo_preentrenado(self):
+        run_id = "run_preentrenado_api"
+        self._create_model_paused_run(run_id)
+        model_ref = {
+            "run_id": "run_20260101T000000Z_deadbeef",
+            "artifact_id": "art_20260101T000000Z_deadbeef",
+        }
+        response = self.client.post(
+            "/runs/%s/decidir" % run_id,
+            json={
+                "decision": "modelo_preentrenado",
+                "run_id": run_id,
+                "modelo": model_ref,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "en_decision")
+        calls = self.registry.get_calls()
+        self.assertNotIn("trainer.entrenar", [call[0] for call in calls])
+        predictor_call = next(call for call in calls if call[0] == "predictor.generar_log")
+        self.assertEqual(predictor_call[1]["modelo"], model_ref)
+
+    def test_decidir_modelo_preentrenado_requiere_modelo(self):
+        run_id = "run_preentrenado_sin_modelo"
+        self._create_model_paused_run(run_id)
+        response = self.client.post(
+            "/runs/%s/decidir" % run_id,
+            json={"decision": "modelo_preentrenado", "run_id": run_id},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("referencia válida", response.json()["detail"])
+
+    def test_no_permite_decidir_simulador_antes_del_modelo(self):
+        run_id = "run_simulador_antes_modelo"
+        self._create_model_paused_run(run_id)
+        response = self.client.post(
+            "/runs/%s/decidir" % run_id,
+            json={"decision": "prosimos", "run_id": run_id},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("decisión de simulador", response.json()["detail"])
+
     def test_decidir_prosimos(self):
         """Reanuda flujo con decisión Prosimos."""
-        refs = {"log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"}}
-        create_resp = self.client.post("/runs", json={"external_refs": refs, "run_id": "run_decidir_1"})
-        self.assertEqual(create_resp.status_code, 200)
+        self._create_run("run_decidir_1")
 
         decide_resp = self.client.post("/runs/run_decidir_1/decidir", json={"decision": "prosimos", "run_id": "run_decidir_1"})
         self.assertEqual(decide_resp.status_code, 200)
@@ -276,9 +351,7 @@ class APIDecidirSimuladorTests(unittest.TestCase):
 
     def test_decidir_bimp(self):
         """Reanuda flujo con decisión BIMP."""
-        refs = {"log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"}}
-        create_resp = self.client.post("/runs", json={"external_refs": refs, "run_id": "run_decidir_2"})
-        self.assertEqual(create_resp.status_code, 200)
+        self._create_run("run_decidir_2")
 
         decide_resp = self.client.post("/runs/run_decidir_2/decidir", json={"decision": "bimp", "run_id": "run_decidir_2"})
         self.assertEqual(decide_resp.status_code, 200)
@@ -289,9 +362,7 @@ class APIDecidirSimuladorTests(unittest.TestCase):
 
     def test_decidir_invalido(self):
         """Decisión inválida devuelve 400."""
-        refs = {"log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"}}
-        create_resp = self.client.post("/runs", json={"external_refs": refs, "run_id": "run_decidir_3"})
-        self.assertEqual(create_resp.status_code, 200)
+        self._create_run("run_decidir_3")
 
         decide_resp = self.client.post("/runs/run_decidir_3/decidir", json={"decision": "invalido", "run_id": "run_decidir_3"})
         self.assertEqual(decide_resp.status_code, 400)

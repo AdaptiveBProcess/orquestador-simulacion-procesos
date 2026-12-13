@@ -101,9 +101,12 @@ if FASTAPI_AVAILABLE:
         artifact_id: str
 
 
-    class DecidirSimuladorRequest(BaseModel):
-        decision: str = Field(..., pattern="^(prosimos|bimp)$")
+    class RunDecisionRequest(BaseModel):
+        decision: str = Field(..., description="entrenar, modelo_preentrenado, prosimos o bimp")
         run_id: str
+        modelo: Optional[Dict[str, str]] = Field(
+            None, description="Referencia a un artefacto declarative.model_package subido"
+        )
 
 else:
     # Stubs para type hints cuando FastAPI no está disponible
@@ -115,7 +118,7 @@ else:
     class RunRequest: pass
     class RunResponse: pass
     class ArtifactRef: pass
-    class DecidirSimuladorRequest: pass
+    class RunDecisionRequest: pass
 
 
 # ---- Utilidades ---------------------------------------------------------------
@@ -310,13 +313,14 @@ if FASTAPI_AVAILABLE:
 
 
     @app.post("/runs/{run_id}/decidir", response_model=RunResponse, tags=["flujos"])
-    async def decidir_simulador(run_id: str, request: DecidirSimuladorRequest):
-        """Reanuda un flujo pausado en decisión Prosimos vs BIMP."""
+    async def decidir_flujo(run_id: str, request: RunDecisionRequest):
+        """Resuelve una decisión pendiente de modelo o simulador."""
         supervisor = get_supervisor()
         try:
             resultados = supervisor.ejecutar_flujo(
                 decision_result=request.decision,
                 run_id=run_id,
+                model_ref=request.modelo,
             )
 
             states = [r["state"] for r in resultados.values()]

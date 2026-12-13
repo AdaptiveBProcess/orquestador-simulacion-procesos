@@ -324,7 +324,7 @@ class SupervisorInternalsTests(unittest.TestCase):
         registry = _FakeRegistry(("trainer",), ["trainer.entrenar"])
         sup = make_supervisor(ScriptedProvider([]), registry)
         schema = sup._build_tools_schema()
-        self.assertEqual(len(schema), 4)  # 1 tarea + listar_flujos + ejecutar_flujo + decidir_simulador
+        self.assertEqual(len(schema), 5)  # 1 tarea + 4 herramientas de flujo
         self.assertEqual(schema[0]["name"], "trainer_entrenar")
         self.assertIn("trainer.entrenar", schema[0]["description"])
         props = schema[0]["parameters"]["properties"]
@@ -334,6 +334,7 @@ class SupervisorInternalsTests(unittest.TestCase):
         # Verificar que la nueva herramienta decidir_simulador está presente
         nombres = [t["name"] for t in schema]
         self.assertIn("decidir_simulador", nombres)
+        self.assertIn("decidir_modelo", nombres)
 
     def test_tools_schema_sin_puntos_en_nombres(self):
         """Ningún nombre de tool contiene puntos (los LLM los rechazan)."""
@@ -400,7 +401,7 @@ class SupervisorFlujosTests(unittest.TestCase):
         self.assertTrue(nombres)
         self.assertNotIn("ejecutar_flujo", nombres)
 
-    def test_ejecutar_flujo_completo(self):
+    def test_ejecutar_flujo_pausa_antes_de_elegir_modelo(self):
         registry = _FakeRegistry(("trainer",), ["trainer.entrenar", "predictor.generar_log", "simod.descubrir_asis", "simod.descubrir_tobe", "merger.fusionar", "prosimos.simular", "bimp.simular", "declarative.validar_regla"])
         sup = make_supervisor(ScriptedProvider([]), registry)
         refs = {
@@ -410,14 +411,135 @@ class SupervisorFlujosTests(unittest.TestCase):
             "path": "A >> B",
             "variation": "=1",
         }
-        resultados = sup.ejecutar_flujo(external_refs=refs)
+        resultados = sup.ejecutar_flujo(external_refs=refs, run_id="run_model_choice")
         self.assertTrue(resultados)
+        self.assertEqual(resultados["seleccionar_modelo"]["state"], "en_decision")
+        self.assertEqual(registry.get_calls(), [])
+
+        resultados = sup.ejecutar_flujo(
+            decision_result="entrenar", run_id="run_model_choice",
+        )
         self.assertEqual(resultados["fusionar"]["state"], "en_decision")
+        self.assertEqual(resultados["seleccionar_modelo"]["state"], "exitosa")
         self.assertNotIn("prosimos", resultados)
         self.assertNotIn("bimp", resultados)
         tareas = [call[0] for call in registry.get_calls()]
+        self.assertIn("trainer.entrenar", tareas)
         self.assertNotIn("prosimos.simular", tareas)
         self.assertNotIn("bimp.simular", tareas)
+
+    def test_elegir_modelo_preentrenado_omite_trainer_y_usa_referencia(self):
+        registry = _FakeRegistry(
+            ("trainer",),
+            ["trainer.entrenar", "predictor.generar_log", "simod.descubrir_asis",
+             "simod.descubrir_tobe", "merger.fusionar", "prosimos.simular",
+             "bimp.simular", "declarative.validar_regla"],
+        )
+        sup = make_supervisor(ScriptedProvider([]), registry)
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
+        model_ref = {
+            "run_id": "run_20260101T000000Z_deadbeef",
+            "artifact_id": "art_20260101T000000Z_deadbeef",
+        }
+        sup.ejecutar_flujo(external_refs=refs, run_id="run_pretrained")
+        resultados = sup.ejecutar_flujo(
+            decision_result="modelo_preentrenado",
+            model_ref=model_ref,
+            run_id="run_pretrained",
+        )
+
+        self.assertEqual(resultados["fusionar"]["state"], "en_decision")
+        self.assertEqual(
+            resultados["seleccionar_modelo"]["record"]["outputs"]["modelo"],
+            model_ref,
+        )
+        calls = registry.get_calls()
+        self.assertNotIn("trainer.entrenar", [call[0] for call in calls])
+        predictor_call = next(call for call in calls if call[0] == "predictor.generar_log")
+        self.assertEqual(predictor_call[1]["modelo"], model_ref)
+
+    def test_modelo_preentrenado_requiere_referencia_valida(self):
+        sup = make_supervisor(ScriptedProvider([]))
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
+        sup.ejecutar_flujo(external_refs=refs, run_id="run_missing_model")
+        with self.assertRaisesRegex(ValueError, "requiere una referencia válida"):
+            sup.ejecutar_flujo(
+                decision_result="modelo_preentrenado",
+                run_id="run_missing_model",
+            )
+
+    def test_chat_decidir_modelo_con_modelo_subido(self):
+        registry = _FakeRegistry(
+            ("trainer",),
+            ["trainer.entrenar", "predictor.generar_log", "simod.descubrir_asis",
+             "simod.descubrir_tobe", "merger.fusionar", "prosimos.simular",
+             "bimp.simular", "declarative.validar_regla"],
+        )
+        provider = ScriptedProvider([
+            LLMReply(tool_calls=[{
+                "id": "tc_model",
+                "name": "decidir_modelo",
+                "arguments": {
+                    "decision": "modelo_preentrenado",
+                    "run_id": "run_chat_model",
+                    "modelo": {
+                        "run_id": "run_20260101T000000Z_deadbeef",
+                        "artifact_id": "art_20260101T000000Z_deadbeef",
+                    },
+                },
+            }]),
+            LLMReply(text="Continué el flujo con el modelo subido."),
+        ])
+        sup = make_supervisor(provider, registry)
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
+        sup.ejecutar_flujo(external_refs=refs, run_id="run_chat_model")
+
+        response = sup.chat("Usa el paquete preentrenado ya subido.")
+
+        self.assertIn("Continué el flujo", response)
+        calls = registry.get_calls()
+        self.assertNotIn("trainer.entrenar", [call[0] for call in calls])
+        self.assertEqual(
+            next(call for call in calls if call[0] == "predictor.generar_log")[1]["modelo"],
+            {
+                "run_id": "run_20260101T000000Z_deadbeef",
+                "artifact_id": "art_20260101T000000Z_deadbeef",
+            },
+        )
+
+    def test_decision_de_simulador_no_se_acepta_antes_de_fusionar(self):
+        sup = make_supervisor(ScriptedProvider([]))
+        refs = {
+            "log": {"run_id": "run_20260101T000000Z", "artifact_id": "art_log"},
+            "config_asis": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ca"},
+            "config_tobe": {"run_id": "run_20260101T000000Z", "artifact_id": "art_ct"},
+            "path": "A >> B",
+            "variation": "=1",
+        }
+        sup.ejecutar_flujo(external_refs=refs, run_id="run_early_simulator")
+        with self.assertRaisesRegex(ValueError, "decisión de simulador"):
+            sup.ejecutar_flujo(
+                decision_result="prosimos",
+                run_id="run_early_simulator",
+            )
 
 if __name__ == "__main__":
     unittest.main()

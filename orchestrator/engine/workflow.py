@@ -217,6 +217,8 @@ class Workflow(object):
 
         if nodo_prosimos is None or nodo_bimp is None:
             raise ValueError("el flujo no contiene nodos prosimos y bimp")
+        if nodo_fusionar is None or nodo_fusionar.state != NodeState.EN_DECISION:
+            raise ValueError("el flujo no está esperando una decisión de simulador")
 
         # Marcar el nodo fusionar como EXITOSA (ya se ejecutó y estaba en EN_DECISION)
         if nodo_fusionar:

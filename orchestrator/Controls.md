@@ -25,11 +25,16 @@ function J { $input | Out-String | ConvertFrom-Json }
 En la terminal de control:
 
 ```powershell
-dc up --build -d declarative trainer predictor simod merger prosimos bimp
+dc up --build -d declarative predictor simod merger prosimos bimp
 dc ps
 ```
 
-Espera a que todos los componentes aparezcan como `healthy`.
+Espera a que esos seis componentes aparezcan como `healthy`. Trainer solo es
+necesario si eliges entrenar; puedes iniciarlo entonces:
+
+```powershell
+dc up --build -d trainer
+```
 
 En otra terminal PowerShell, desde la raíz y con el mismo entorno virtual,
 inicia el API:
@@ -100,8 +105,8 @@ $externalRefs = @{
 $body = @{ run_id = $runId; external_refs = $externalRefs } | ConvertTo-Json -Depth 8
 ```
 
-Envía el flujo. La petición puede tardar: espera a que Trainer, Predictor,
-Simod y Merger terminen y el API devuelva el estado:
+Envía el flujo. Esta primera petición valida la receta y debe devolver
+inmediatamente el punto de decisión inicial:
 
 ```powershell
 $run = Invoke-RestMethod -Method Post -Uri "$api/runs" -ContentType "application/json" -Body $body -TimeoutSec 43200
@@ -109,11 +114,72 @@ $run.status
 $run | ConvertTo-Json -Depth 12
 ```
 
-El estado esperado antes de elegir simulador es `en_decision`. El API procesa
-la petición de forma síncrona hasta ese punto; para consultar las tareas mientras
-esperas, usa el control siguiente desde otra terminal.
+El estado esperado es `en_decision` y el nodo pendiente es `seleccionar_modelo`.
+El API procesa la petición de forma síncrona hasta esta decisión; todavía no ha
+iniciado tareas del flujo.
 
-## Control 3: consultar tareas activas (opcional)
+## Control 3: elegir entrenar o cargar un modelo
+
+### Opción A: entrenar un modelo nuevo
+
+```powershell
+$modelDecision = @{
+    decision = "entrenar"
+    run_id = $runId
+} | ConvertTo-Json
+
+$run = Invoke-RestMethod -Method Post -Uri "$api/runs/$runId/decidir" -ContentType "application/json" -Body $modelDecision -TimeoutSec 43200
+$run.status
+$run | ConvertTo-Json -Depth 12
+```
+
+Trainer se ejecuta y, junto con las demás etapas, el flujo avanza hasta
+`fusionar`. La respuesta vuelve a quedar en `en_decision` para seleccionar
+Prosimos o BIMP.
+
+### Opción B: subir y reutilizar un modelo preentrenado
+
+Indica la carpeta local del paquete. Debe contener un único `.h5` en la raíz y
+`parameters\model_parameters.json`, `parameters\test_log.csv` y exactamente un
+`parameters\*_ASIS.csv`. El nombre del archivo AS-IS debe corresponder al log,
+por ejemplo `PurchasingExample_ASIS.csv`.
+
+```powershell
+$modelFolder = (Resolve-Path "C:\ruta\al\paquete_modelo").Path
+$modelName = Split-Path $modelFolder -Leaf
+$modelStage = "/tmp/orq_manual/model_$runId"
+dc exec -T declarative mkdir -p $modelStage
+dc cp $modelFolder "declarative:$modelStage/"
+
+$model = dc exec -T declarative python -m shared.data_access.ingest `
+    --type declarative.model_package `
+    --log-name PurchasingExample `
+    --source "$modelStage/$modelName" `
+    --run $log.run_id `
+    --depends-on "$($log.run_id):$($log.artifact_id)" | J
+$model
+```
+
+Pasa la referencia del modelo subido para continuar. Esta rama omite
+`trainer.entrenar`; Predictor usará el paquete indicado:
+
+```powershell
+$modelDecision = @{
+    decision = "modelo_preentrenado"
+    run_id = $runId
+    modelo = @{ run_id = $model.run_id; artifact_id = $model.artifact_id }
+} | ConvertTo-Json -Depth 5
+
+$run = Invoke-RestMethod -Method Post -Uri "$api/runs/$runId/decidir" -ContentType "application/json" -Body $modelDecision -TimeoutSec 43200
+$run.status
+$run | ConvertTo-Json -Depth 12
+```
+
+La respuesta debe quedar en `en_decision` en el nodo `fusionar`, lista para
+elegir el simulador. Si la referencia no es válida o el artefacto no está
+disponible en el almacén compartido, no se podrá usar como paquete de modelo.
+
+## Control 4: consultar tareas activas (opcional)
 
 En otra terminal, pega el mismo `run_id` que se imprimió antes de enviar el flujo
 y ejecuta:
@@ -132,7 +198,7 @@ Usa `declarative`, `trainer`, `predictor`, `simod`, `merger`, `prosimos` o
 `bimp` como `$component`. Repite el comando para refrescar el estado. Una lista
 vacía indica que no hay tareas activas de ese componente para esta corrida.
 
-## Control 4: elegir Prosimos o BIMP
+## Control 5: elegir Prosimos o BIMP
 
 Cuando `$run.status` sea `en_decision`, elige el simulador y reanuda el mismo
 `run_id`:
@@ -155,7 +221,7 @@ $run.resultados.PSObject.Properties | ForEach-Object {
 }
 ```
 
-## Control 5: copiar y revisar los artefactos
+## Control 6: copiar y revisar los artefactos
 
 Copia los datos de las salidas al equipo local, organizados por nodo y salida:
 
@@ -202,6 +268,8 @@ Opciones habituales:
 ```powershell
 python scripts/flujo_en_vivo.py --help
 python scripts/flujo_en_vivo.py --decision bimp
+python scripts/flujo_en_vivo.py --modo-modelo entrenar
+python scripts/flujo_en_vivo.py --modo-modelo modelo_preentrenado --modelo-preentrenado "C:\ruta\al\paquete_modelo"
 python scripts/flujo_en_vivo.py --sin-color
 python scripts/flujo_en_vivo.py --salida "C:\ruta\local"
 ```
