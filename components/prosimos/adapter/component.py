@@ -106,6 +106,8 @@ def _simulate(ctx):
     ctx.report("ejecutando Prosimos (%d casos)" % ctx.params["total_cases"])
     result = run_process(argv, _home(), prosimos_log, ctx.params["timeout_segundos"],
                          on_tick=lambda s: ctx.report("Prosimos sigue en ejecución (%d s)" % s))
+    if result.interrupted:
+        raise TaskFailure("interrupted", "el servicio se detuvo mientras la tarea se ejecutaba", retryable=True)
     has_warnings = tool.collect_warnings(_home(), out)
 
     if result.timed_out:
