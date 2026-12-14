@@ -1,5 +1,6 @@
-# Entorno de la predicción (y del futuro Trainer). Versiones comprobadas en las pruebas de este componente.
-# NumPy debe ser 1.x: con NumPy 2 el Trainer original falla al leer `scale_args` (ast.literal_eval no entiende np.float64(...)).
+# Dependencias pesadas compartidas (Trainer, Predictor).
+# NumPy 1.x: con NumPy 2 el Trainer original falla al leer `scale_args`
+# (ast.literal_eval no entiende np.float64(...)).
 # setuptools<81: hyperopt necesita pkg_resources, que las versiones nuevas ya no traen.
 tensorflow-cpu==2.20.0
 numpy==1.26.4

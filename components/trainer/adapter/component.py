@@ -10,7 +10,8 @@ from pathlib import Path
 from shared.runtime import ComponentSpec, InputSpec, OutputSpec, ParamSpec, TaskFailure, TaskSpec
 from shared.runtime.process import log_tail, run_process
 
-from components.trainer.tool import event_log, model_io
+from components.trainer.tool import event_log
+from shared.contracts import model_io
 
 DEFAULT_LEGACY = "/opt/legacy"
 TRAINING_FILENAME = "event_log.csv"
@@ -81,11 +82,12 @@ def _preconditions(ctx):
     if not isinstance(ctx.params["imp"], int) or isinstance(ctx.params["imp"], bool) or ctx.params["imp"] < 1:
         problems.append("imp debe ser un entero positivo")
     try:
-        _log_path, rows, cases, _schema = _resolve_log(ctx)
+        log_path, rows, cases, schema = _resolve_log(ctx)
         if cases < 2:
             problems.append("el log debe contener al menos 2 casos para separar entrenamiento y validación")
         if not ctx.inputs["log"]["metadata"].get("log_name"):
             problems.append("el artefacto `log` no tiene metadato log_name")
+        problems.extend(event_log.check_timestamps(log_path, schema, ctx.params["timeformat"]))
     except (event_log.EventLogError, OSError, UnicodeDecodeError, csv.Error) as exc:
         problems.append("log: %s" % exc)
         rows = 0
@@ -187,6 +189,8 @@ def _train(ctx):
         ctx.params["timeout_segundos"],
         on_tick=lambda seconds: ctx.report("el entrenamiento sigue en ejecución (%d s)" % seconds),
     )
+    if result.interrupted:
+        raise TaskFailure("interrupted", "el servicio se detuvo mientras la tarea se ejecutaba", retryable=True)
     if result.timed_out:
         raise TaskFailure(
             "timeout",

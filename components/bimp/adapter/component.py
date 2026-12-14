@@ -127,6 +127,8 @@ def _simulate(ctx):
     result = run_process(bimp_runner.build_argv(_command(), bimp_bpmn, csv_path), ctx.work_dir, engine_log,
                          ctx.params["timeout_segundos"],
                          on_tick=lambda s: ctx.report("BIMP sigue en ejecución (%d s)" % s))
+    if result.interrupted:
+        raise TaskFailure("interrupted", "el servicio se detuvo mientras la tarea se ejecutaba", retryable=True)
     if result.timed_out:
         raise TaskFailure("timeout", "BIMP superó el límite de %s s y fue detenido" % ctx.params["timeout_segundos"],
                           outputs=_partial(ctx, result_dir, engine_log))
