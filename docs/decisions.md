@@ -68,18 +68,6 @@ Formato: decisión, motivo y consecuencias. Fecha de la última revisión: 2026-
 - Decisión: shared/data_access guarda en local_store/ con la interfaz definitiva (guardar, obtener, listar, cambiar estado).
 - Motivo: sirve para desarrollo y para validar el contrato; un respaldo accesible entre máquinas se agrega después sin cambiar la interfaz.
 
-### D42. Respaldo S3/MinIO para entornos multi-máquina
-- Decisión: se añade `S3ArtifactStore` (implementa `ArtifactStore` con boto3) y factoría `create_store(backend="local|s3")`. Compatible con AWS S3, MinIO, DigitalOcean Spaces, Wasabi y otros S3-compatibles.
-- Motivo: el requisito original permite componentes en máquinas distintas (paso 6, E del handoff). El backend local (volumen compartido) no sirve entre máquinas. La interfaz `ArtifactStore` ya existía (D14); solo faltaba la implementación remota.
-- Configuración: variables `ORQ_STORE_BACKEND` (local|s3), `ORQ_S3_BUCKET`, `ORQ_S3_ENDPOINT_URL`, `ORQ_S3_ACCESS_KEY`, `ORQ_S3_SECRET_KEY`, `ORQ_S3_REGION`, `ORQ_S3_PREFIX`. En `infra/local` se usa `local` por defecto; para MinIO se pasa `ORQ_STORE_BACKEND=s3` y las credenciales.
-- Migración a otro proveedor: trivial — se escribe otra implementación de `ArtifactStore` (p.ej. `GCSArtifactStore`, `AzureBlobArtifactStore`) y la factoría la selecciona; ningún componente ni runtime cambia.
-
-### D43. Gestor de paquetes: uv en lugar de pip
-- Decisión: todos los Dockerfiles que instalan dependencias Python usan `uv pip install` (previa instalación de `uv` con `pip install uv`).
-- Motivo: `uv` resuelve e instala dependencias en **segundos** frente a minutos de `pip`, con caché eficiente, descargas paralelas y mejor manejo de timeouts de red. Es drop-in replacement compatible con `requirements.txt`, `constraints.txt`, URLs git y flags `-c/--constraint`, `-r/--requirement`, `--no-deps`.
-- Impacto: build de imágenes **mucho más rápido** (especialmente Predictor/Trainer con `support_modules` + pm4py + hyperopt). Reduce fallos transitorios de red (timeouts en PyPI).
-- Requisito: Python 3.8+ (cumplido en todas las imágenes base).
-
 ### D15. Python mínimo de shared/: 3.9. 
 shared/ no puede usar sintaxis ni librerías que exijan una versión más nueva. Debe tener pocas dependencias, porque se instalará dentro de entornos de TensorFlow ya fijados.
 
@@ -212,6 +200,18 @@ Un contenedor por servicio, volumen con nombre para el almacén (no carpeta de W
 - **Evidencia (medida el 2026-12-10, equipo de 8 núcleos y 16 GB):** con `PurchasingExample`, la caché de embeddings de línea base y `max_eval=1`, una corrida completa tarda 271 s. Con `timeout_segundos=150` (55 % de la duración) la tarea quedó `fallida/timeout` y el artefacto `modelo` se registró como `parcial`, con `status_reason` que lista los archivos requeridos faltantes. El corte ocurrió en la preparación de datos: solo había el log convertido a HDF5 (`event_log.h5`, 4 MB, en la subcarpeta con UUID del original) y un `OP_*.csv` de 0 bytes; sin pesos ni `parameters/`. El Predictor rechazó la entrada con `input_not_ready` («la entrada modelo está en estado parcial») antes de ejecutar nada.
 - **Detalle:** el patrón `*.h5` de los archivos requeridos solo mira la raíz del paquete; el `event_log.h5` del original vive en una subcarpeta, así que no lo hace pasar por completo, como se quería.
 - Con la interrupción del apagado (D39) no se registra `parcial`; esto aplica a timeout, señal y error.
+
+### D42. Respaldo S3/MinIO para entornos multi-máquina
+- Decisión: se añade `S3ArtifactStore` (implementa `ArtifactStore` con boto3) y factoría `create_store(backend="local|s3")`. Compatible con AWS S3, MinIO, DigitalOcean Spaces, Wasabi y otros S3-compatibles.
+- Motivo: el requisito original permite componentes en máquinas distintas (paso 6, E del handoff). El backend local (volumen compartido) no sirve entre máquinas. La interfaz `ArtifactStore` ya existía (D14); solo faltaba la implementación remota.
+- Configuración: variables `ORQ_STORE_BACKEND` (local|s3), `ORQ_S3_BUCKET`, `ORQ_S3_ENDPOINT_URL`, `ORQ_S3_ACCESS_KEY`, `ORQ_S3_SECRET_KEY`, `ORQ_S3_REGION`, `ORQ_S3_PREFIX`. En `infra/local` se usa `local` por defecto; para MinIO se pasa `ORQ_STORE_BACKEND=s3` y las credenciales.
+- Migración a otro proveedor: trivial — se escribe otra implementación de `ArtifactStore` (p.ej. `GCSArtifactStore`, `AzureBlobArtifactStore`) y la factoría la selecciona; ningún componente ni runtime cambia.
+
+### D43. Gestor de paquetes: uv en lugar de pip
+- Decisión: todos los Dockerfiles que instalan dependencias Python usan `uv pip install` (previa instalación de `uv` con `pip install uv`).
+- Motivo: `uv` resuelve e instala dependencias en **segundos** frente a minutos de `pip`, con caché eficiente, descargas paralelas y mejor manejo de timeouts de red. Es drop-in replacement compatible con `requirements.txt`, `constraints.txt`, URLs git y flags `-c/--constraint`, `-r/--requirement`, `--no-deps`.
+- Impacto: build de imágenes **mucho más rápido** (especialmente Predictor/Trainer con `support_modules` + pm4py + hyperopt). Reduce fallos transitorios de red (timeouts en PyPI).
+- Requisito: Python 3.8+ (cumplido en todas las imágenes base).
 
 ## Abiertas
 
