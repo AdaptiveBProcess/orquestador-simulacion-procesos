@@ -4,13 +4,21 @@ Subsistema de orquestación y capa conversacional del proyecto `orquestador-simu
 
 ## Arquitectura interna
 
-- **`orchestrator/agents/`** (Fases 8.1–8.4):
-  - `base.py`: SDK base de agentes (`ComponentAgent`) con gestión de contrato de tarea, IDs y capacidades.
-  - `trainer.py`, `predictor.py`, `simod.py`, `merger.py`, `bimp.py`, `prosimos.py`, `declarative.py`: 7 agentes especializados.
-  - `registry.py`: manejador de servicios y catálogo (`AgentRegistry`).
-  - `llm_provider.py`: proveedor LLM intercambiable (`ScriptedProvider`, `ClaudeProvider`).
-  - `supervisor.py`: agente supervisor conversacional con bucle de tool calling.
-- **`orchestrator/engine/`** (Fase 8.5):
+- **`orchestrator/agents/`**: lógica de aplicación conversacional:
+  - `supervisor.py`: agente Supervisor con bucle de tool calling y coordinación
+    de flujos.
+  - `providers/`: interfaz y adaptadores intercambiables para proveedores LLM.
+- **`orchestrator/clients/`**: adaptadores de integración hacia los servicios:
+  - `component.py`: cliente HTTP base (`ComponentClient`) y su error de
+    integración.
+  - `components/`: clientes especializados por servicio, sin lógica de
+    ejecución propia de los componentes.
+  - `component_registry.py`: resolución de URL, capacidades y despacho
+    (`ComponentClientRegistry`).
+- **`components/<nombre>/`**: implementación del servicio, runtime adapter y
+  ficha de capacidades propia (`agent/capabilities.md`).
+- **`orchestrator/engine/`**:
   - `workflow.py`: motor de flujos DAG genérico (`Workflow`, `FlowNode`, `NodeState`), con validación de grafo (ciclos, duplicados, entradas sin cubrir) y ejecución por rondas.
   - `flows.py`: receta `FLOW_REFERENCE` con el flujo de referencia completo del contrato (§ "Flujo de referencia del primer caso").
-- **`orchestrator/tests/`** y **`orchestrator/engine/tests/`**: suite de 90 tests unitarios y de integración (todos verdes, sin red ni dependencias pesadas).
+- **`orchestrator/tests/`** y **`orchestrator/engine/tests/`**: pruebas
+  unitarias y de integración de las capas de aplicación, clientes y flujos.

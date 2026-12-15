@@ -1,4 +1,4 @@
-"""Agente Declarative: cara conversacional de `declarative.validar_regla` y
+"""Cliente Declarative: integración con `declarative.validar_regla` y
 `declarative.explicar_resultado` (fase 8.2).
 
 Recibe, valida y explica reglas declarativas (`A >> B`, `^A`, ...). Su ficha
@@ -6,12 +6,12 @@ declara dos tareas, no una; `tools()` las expone ambas.
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "declarative" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "declarative" / "agent" / "capabilities.md"
 
 
-class DeclarativeAgent(ComponentAgent):
+class DeclarativeClient(ComponentClient):
     name = "declarative"
     capabilities_path = FICHA
 

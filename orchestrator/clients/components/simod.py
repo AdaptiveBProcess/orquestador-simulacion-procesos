@@ -1,17 +1,17 @@
-"""Agente de Simod: cara conversacional de `simod.descubrir_asis` y
+"""Cliente de Simod: integración con `simod.descubrir_asis` y
 `simod.descubrir_tobe` (fase 8.2).
 
 Cada tarea acepta un solo tipo de log (AS-IS: event_log; TO-BE: generated_log);
-el agente elige la tarea según la entrada y el escenario pedido.
+el cliente elige la tarea según la entrada y el escenario pedido.
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "simod" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "simod" / "agent" / "capabilities.md"
 
 
-class SimodAgent(ComponentAgent):
+class SimodClient(ComponentClient):
     name = "simod"
     capabilities_path = FICHA
 

@@ -1,7 +1,7 @@
-"""SDK base de agentes de componente (fase 8.1 del paso 8).
+"""Cliente HTTP base para los servicios de componentes.
 
-Un agente de componente es la cara conversacional de un servicio del runtime
-(`components/*/adapter/service.py`). Hereda de `ComponentAgent` y solo declara:
+Un cliente de componente adapta el contrato HTTP de una tarea para el
+orquestador. Las implementaciones viven en `clients/components/` y declaran:
 
 - `name`: nombre del componente (debe coincidir con `components/<name>/`).
 - `capabilities_path`: ruta de su ficha `agent/capabilities.md`.
@@ -32,8 +32,8 @@ from shared.data_access.ids import new_id
 FINAL_STATES = ("exitosa", "parcial", "fallida")
 
 
-class AgentError(Exception):
-    """Error del lado del agente/orquestador (red, contrato, configuración)."""
+class ComponentClientError(Exception):
+    """Error del cliente de componente (red, contrato o configuración)."""
 
     def __init__(self, code, message):
         super().__init__(message)
@@ -41,13 +41,13 @@ class AgentError(Exception):
         self.message = message
 
 
-class ComponentAgent(object):
-    """Base de todo agente de componente.
+class ComponentClient(object):
+    """Base de todo cliente HTTP de componente.
 
     Uso típico (fase 8.2 definirá subclases concretas):
 
-        agent = TrainerAgent("http://127.0.0.1:8009")
-        tool = agent.tools()["entrenar"]
+        client = TrainerClient("http://127.0.0.1:8009")
+        tool = client.tools()["entrenar"]
         resultado = tool(inputs={"log": ref}, params={"max_eval": 1}, wait=True)
     """
 
@@ -56,9 +56,9 @@ class ComponentAgent(object):
 
     def __init__(self, base_url, timeout=30, poll=0.5):
         if not self.name:
-            raise AgentError("config_error", "la subclase debe definir `name`")
+            raise ComponentClientError("config_error", "la subclase debe definir `name`")
         if not self.capabilities_path:
-            raise AgentError("config_error", "la subclase debe definir `capabilities_path`")
+            raise ComponentClientError("config_error", "la subclase debe definir `capabilities_path`")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.poll = poll
@@ -78,7 +78,7 @@ class ComponentAgent(object):
         try:
             _, data = self.request("GET", "/capabilities")
             self._capabilities = data
-        except AgentError:
+        except ComponentClientError:
             self._capabilities = self._capabilities_from_md()
         return self._capabilities
 
@@ -86,7 +86,7 @@ class ComponentAgent(object):
         """Parseo mínimo de la ficha .md: nombre y tareas declaradas."""
         path = Path(self.capabilities_path)
         if not path.is_file():
-            raise AgentError(
+            raise ComponentClientError(
                 "capabilities_missing",
                 "el servicio no respondió /capabilities y no hay ficha local: %s" % path,
             )
@@ -129,12 +129,12 @@ class ComponentAgent(object):
                 payload = {"error": {"code": "http_%d" % exc.code, "message": exc.reason}}
             return exc.code, payload
         except urllib.error.URLError as exc:
-            raise AgentError(
+            raise ComponentClientError(
                 "service_unreachable",
                 "no se pudo contactar el servicio %s en %s: %s" % (self.name, self.base_url, exc.reason),
             )
         except OSError as exc:
-            raise AgentError(
+            raise ComponentClientError(
                 "service_unreachable",
                 "no se pudo contactar el servicio %s en %s: %s" % (self.name, self.base_url, exc),
             )
@@ -144,16 +144,16 @@ class ComponentAgent(object):
         try:
             _, data = self.request("GET", "/health")
             return data
-        except AgentError:
+        except ComponentClientError:
             return None
 
     # ---- tareas --------------------------------------------------------------
 
     def _validate_ids(self, run_id, task_id):
         if not re.fullmatch(r"run_\d{8}T\d{6}Z_[0-9a-f]{8}", run_id):
-            raise AgentError("invalid_id", "run_id no sigue el formato del contrato: %s" % run_id)
+            raise ComponentClientError("invalid_id", "run_id no sigue el formato del contrato: %s" % run_id)
         if not re.fullmatch(r"task_\d{8}T\d{6}Z_[0-9a-f]{8}", task_id):
-            raise AgentError("invalid_id", "task_id no sigue el formato del contrato: %s" % task_id)
+            raise ComponentClientError("invalid_id", "task_id no sigue el formato del contrato: %s" % task_id)
 
     def submit(self, task, inputs=None, params=None, run_id=None, task_id=None, retry_of=None):
         """Envía una tarea (`POST /tasks`) y devuelve su registro inicial.
@@ -180,7 +180,7 @@ class ComponentAgent(object):
         status, record = self.request("POST", "/tasks", body)
         if status not in (200, 202):
             error = record.get("error") if isinstance(record, dict) else None
-            raise AgentError(
+            raise ComponentClientError(
                 "submit_rejected",
                 "el servicio rechazó la tarea %s (HTTP %d): %s"
                 % (task, status, error),
@@ -194,15 +194,15 @@ class ComponentAgent(object):
             path += "?run_id=" + run_id
         status, record = self.request("GET", path)
         if status == 404:
-            raise AgentError("task_not_found", str(record.get("error", task_id)))
+            raise ComponentClientError("task_not_found", str(record.get("error", task_id)))
         if status != 200:
-            raise AgentError("query_failed", "HTTP %d al consultar %s" % (status, task_id))
+            raise ComponentClientError("query_failed", "HTTP %d al consultar %s" % (status, task_id))
         return record
 
     def wait_task(self, task_id, run_id=None, timeout=3600, on_progress=None):
         """Consulta hasta un estado final; llama `on_progress(mensaje)` con cada avance.
 
-        Devuelve el registro final. Si supera `timeout`, lanza AgentError
+        Devuelve el registro final. Si supera `timeout`, lanza ComponentClientError
         (`wait_timeout`) sin detener la tarea: sigue corriendo en el servicio.
         """
         deadline = time.time() + timeout
@@ -218,7 +218,7 @@ class ComponentAgent(object):
             if state in FINAL_STATES:
                 return record
             if time.time() > deadline:
-                raise AgentError(
+                raise ComponentClientError(
                     "wait_timeout",
                     "la tarea %s sigue en %s tras %d s; sigue corriendo en el servicio"
                     % (task_id, state, timeout),

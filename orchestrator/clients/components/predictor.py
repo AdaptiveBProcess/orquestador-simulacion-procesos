@@ -1,4 +1,4 @@
-"""Agente del Predictor: cara conversacional de `predictor.generar_log` (fase 8.2).
+"""Cliente del Predictor: integración con `predictor.generar_log`.
 
 Aporta lo que la ficha `components/predictor/agent/capabilities.md` declara:
 variantes válidas, límite de procesos por memoria, rechazo de modelos `parcial`
@@ -6,16 +6,16 @@ variantes válidas, límite de procesos por memoria, rechazo de modelos `parcial
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "predictor" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "predictor" / "agent" / "capabilities.md"
 
 VARIANTS = [
     "Random Choice", "Arg Max", "Rules Based Random Choice", "Rules Based Arg Max",
 ]
 
 
-class PredictorAgent(ComponentAgent):
+class PredictorClient(ComponentClient):
     name = "predictor"
     capabilities_path = FICHA
 

@@ -1,6 +1,6 @@
 """Tests de la API HTTP y WebSocket (fase 8.6.5).
 
-Usa TestClient de FastAPI con ScriptedProvider y AgentRegistry simulado.
+Usa TestClient de FastAPI con ScriptedProvider y ComponentClientRegistry simulado.
 NOTA: Si FastAPI no está disponible, los tests se saltan.
 """
 import json
@@ -16,8 +16,8 @@ except ImportError:
     FASTAPI_AVAILABLE = False
     TestClient = None
 
-from orchestrator.agents.llm_provider import LLMReply, ScriptedProvider
-from orchestrator.agents.registry import AgentRegistry
+from orchestrator.agents.providers.llm_provider import LLMReply, ScriptedProvider
+from orchestrator.clients.component_registry import ComponentClientRegistry
 from orchestrator.agents.supervisor import Supervisor
 from orchestrator.engine.workflow import NodeState
 
@@ -50,7 +50,7 @@ def make_test_client(provider=None, registry=None):
 # ---- Dobles de prueba ---------------------------------------------------------
 
 
-class _FakeAgent(object):
+class _FakeComponentClient(object):
     """Agente mínimo para tests."""
     def __init__(self, component):
         self.name = component
@@ -74,9 +74,9 @@ class _FakeRegistry(object):
 
     def get(self, name):
         if name not in self._components:
-            from orchestrator.agents.base import AgentError
-            raise AgentError("unknown_component", "no hay agente para %r" % name)
-        return _FakeAgent(name)
+            from orchestrator.clients.component import ComponentClientError
+            raise ComponentClientError("unknown_component", "no hay agente para %r" % name)
+        return _FakeComponentClient(name)
 
     def available(self):
         return dict(self._health)

@@ -1,7 +1,7 @@
 """Tests del Supervisor y del proveedor LLM (fase 8.4).
 
 Todo corre sin red: el proveedor se simula con `ScriptedProvider` (guion de
-respuestas) y el registro con un doble que imita la API de `AgentRegistry`
+respuestas) y el registro con un doble que imita la API de `ComponentClientRegistry`
 (get/available/tool_catalog/call/names) sin levantar servicios.
 
 Cubre:
@@ -17,13 +17,13 @@ Cubre:
 import json
 import unittest
 
-from orchestrator.agents.base import AgentError
-from orchestrator.agents.llm_provider import (
+from orchestrator.clients.component import ComponentClientError
+from orchestrator.agents.providers.llm_provider import (
     LLMProviderError,
     LLMReply,
     ScriptedProvider,
 )
-from orchestrator.agents.registry import AgentRegistry
+from orchestrator.clients.component_registry import ComponentClientRegistry
 from orchestrator.agents.supervisor import Supervisor
 
 
@@ -31,7 +31,7 @@ from orchestrator.agents.supervisor import Supervisor
 # Dobles de prueba
 # ---------------------------------------------------------------------------
 
-class _FakeAgent(object):
+class _FakeComponentClient(object):
     """Agente mínimo: solo lo que el supervisor usa (explain, name)."""
 
     def __init__(self, component):
@@ -44,7 +44,7 @@ class _FakeAgent(object):
 class _FakeRegistry(object):
     """Registro mínimo con la API que el supervisor consume.
 
-    A diferencia de AgentRegistry, no habla HTTP: `call` responde al instante
+    A diferencia de ComponentClientRegistry, no habla HTTP: `call` responde al instante
     con un registro de tarea exitosa (o lo que le pongan las subclaves).
     """
 
@@ -53,7 +53,7 @@ class _FakeRegistry(object):
         self._tasks = (list(tasks) if tasks is not None
                        else ["%s.entrenar" % self._components[0]])
         self._calls = []          # (task, inputs, params, run_id)
-        self._fail_with = None    # AgentError | Exception | None
+        self._fail_with = None    # ComponentClientError | Exception | None
 
     # API del supervisor ------------------------------------------------------
     def names(self):
@@ -61,8 +61,8 @@ class _FakeRegistry(object):
 
     def get(self, name):
         if name not in self._components:
-            raise AgentError("unknown_component", "no hay agente para %r" % name)
-        return _FakeAgent(name)
+            raise ComponentClientError("unknown_component", "no hay agente para %r" % name)
+        return _FakeComponentClient(name)
 
     def available(self):
         return {name: {"status": "ok"} for name in self._components}
@@ -210,10 +210,10 @@ class SupervisorChatTests(unittest.TestCase):
                          ["trainer.entrenar", "predictor.generar_log"])
 
     def test_error_de_tarea_llega_al_llm_como_mensaje_tool(self):
-        """Un AgentError del registro NO rompe el bucle: viaja como mensaje tool."""
+        """Un ComponentClientError del registro NO rompe el bucle: viaja como mensaje tool."""
         registry = _FakeRegistry(("trainer",), ["trainer.entrenar"])
         registry.fail_next_call_with(
-            AgentError("unknown_task", "el componente no declara la tarea"))
+            ComponentClientError("unknown_task", "el componente no declara la tarea"))
         sup = make_supervisor(ScriptedProvider([
             LLMReply(tool_calls=[{"id": "tc1", "name": "trainer_entrenar",
                                   "arguments": {}}]),

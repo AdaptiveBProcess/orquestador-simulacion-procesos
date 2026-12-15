@@ -1,16 +1,16 @@
-"""Agente del Merger: cara conversacional de `merger.fusionar` (fase 8.2).
+"""Cliente del Merger: integración con `merger.fusionar`.
 
 Fusiona el modelo AS-IS (llegadas, calendarios, recursos) con el TO-BE
 (flujos de control). Sin parámetros; exige escenarios correctos.
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "merger" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "merger" / "agent" / "capabilities.md"
 
 
-class MergerAgent(ComponentAgent):
+class MergerClient(ComponentClient):
     name = "merger"
     capabilities_path = FICHA
 

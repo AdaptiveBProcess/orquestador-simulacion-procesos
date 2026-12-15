@@ -27,9 +27,9 @@ except ImportError:
     JSONResponse = StreamingResponse = BaseModel = Field = None
     asynccontextmanager = None
 
-from orchestrator.agents.llm_provider import LLMProvider, ScriptedProvider, NvidiaProvider
-from orchestrator.agents.env_loader import get_env
-from orchestrator.agents.registry import AgentRegistry
+from orchestrator.agents.providers.llm_provider import LLMProvider, ScriptedProvider, NvidiaProvider
+from orchestrator.agents.providers.env_loader import get_env
+from orchestrator.clients.component_registry import ComponentClientRegistry
 from orchestrator.agents.supervisor import Supervisor
 from orchestrator.engine.workflow import NodeState
 
@@ -124,10 +124,10 @@ else:
 # ---- Utilidades ---------------------------------------------------------------
 
 
-def get_registry() -> AgentRegistry:
+def get_registry() -> ComponentClientRegistry:
     """Obtiene o crea el registro de agentes."""
     if "registry" not in _app_state:
-        _app_state["registry"] = AgentRegistry()
+        _app_state["registry"] = ComponentClientRegistry()
     return _app_state["registry"]
 
 

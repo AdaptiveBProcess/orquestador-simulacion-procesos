@@ -12,14 +12,14 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from orchestrator.agents.base import AgentError
-from orchestrator.agents.bimp import BimpAgent
-from orchestrator.agents.declarative import DeclarativeAgent
-from orchestrator.agents.merger import MergerAgent
-from orchestrator.agents.predictor import PredictorAgent
-from orchestrator.agents.prosimos import ProsimosAgent
-from orchestrator.agents.simod import SimodAgent
-from orchestrator.agents.trainer import TrainerAgent
+from orchestrator.clients.component import ComponentClientError
+from orchestrator.clients.components.bimp import BimpClient
+from orchestrator.clients.components.declarative import DeclarativeClient
+from orchestrator.clients.components.merger import MergerClient
+from orchestrator.clients.components.predictor import PredictorClient
+from orchestrator.clients.components.prosimos import ProsimosClient
+from orchestrator.clients.components.simod import SimodClient
+from orchestrator.clients.components.trainer import TrainerClient
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -98,7 +98,7 @@ def make_server():
     return _FakeService()
 
 
-class ComponentAgentsTests(unittest.TestCase):
+class ComponentClientsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = make_server()
@@ -116,13 +116,13 @@ class ComponentAgentsTests(unittest.TestCase):
         self.server.last_body = None
         self.server.tasks.clear()
         url = "http://127.0.0.1:%d" % self.port
-        self.trainer = TrainerAgent(url, poll=0.02)
-        self.predictor = PredictorAgent(url, poll=0.02)
-        self.simod = SimodAgent(url, poll=0.02)
-        self.merger = MergerAgent(url, poll=0.02)
-        self.bimp = BimpAgent(url, poll=0.02)
-        self.prosimos = ProsimosAgent(url, poll=0.02)
-        self.declarative = DeclarativeAgent(url, poll=0.02)
+        self.trainer = TrainerClient(url, poll=0.02)
+        self.predictor = PredictorClient(url, poll=0.02)
+        self.simod = SimodClient(url, poll=0.02)
+        self.merger = MergerClient(url, poll=0.02)
+        self.bimp = BimpClient(url, poll=0.02)
+        self.prosimos = ProsimosClient(url, poll=0.02)
+        self.declarative = DeclarativeClient(url, poll=0.02)
 
     def last_task(self):
         return self.server.last_body["task"]

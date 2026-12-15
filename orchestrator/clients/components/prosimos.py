@@ -1,17 +1,16 @@
-"""Agente de BIMP: cara conversacional de `bimp.simular` (fase 8.2).
+"""Cliente de Prosimos: integración con `prosimos.simular`.
 
-Simula el modelo TO-BE fusionado con el motor QBP Simulator. La ficha avisa:
-`total_cases=0` no simula nada, y las duraciones de las tareas son fijas.
+Simula el modelo TO-BE fusionado y produce log y estadísticas.
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "bimp" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "prosimos" / "agent" / "capabilities.md"
 
 
-class BimpAgent(ComponentAgent):
-    name = "bimp"
+class ProsimosClient(ComponentClient):
+    name = "prosimos"
     capabilities_path = FICHA
 
     # ---- validación semántica -------------------------------------------------
@@ -19,7 +18,7 @@ class BimpAgent(ComponentAgent):
     def check_params(self, params):
         problems = []
         if "total_cases" in params and int(params["total_cases"]) < 1:
-            problems.append("total_cases debe ser al menos 1 (con 0, como el original, no simula nada)")
+            problems.append("total_cases debe ser al menos 1")
         if "timeout_segundos" in params and float(params["timeout_segundos"]) <= 0:
             problems.append("timeout_segundos debe ser mayor que 0")
         return problems
@@ -28,9 +27,9 @@ class BimpAgent(ComponentAgent):
         problems = []
         for name in ("modelo", "fusionado"):
             if name not in inputs:
-                problems.append("la tarea `bimp.simular` necesita la entrada `%s`" % name)
+                problems.append("la tarea `prosimos.simular` necesita la entrada `%s`" % name)
         if tobe_metadata and tobe_metadata.get("scenario") not in (None, "TO-BE"):
-            problems.append("BIMP simula el escenario TO-BE; la entrada `modelo` es %s"
+            problems.append("Prosimos simula el escenario TO-BE; la entrada `modelo` es %s"
                             % tobe_metadata.get("scenario"))
         return problems
 
@@ -38,21 +37,22 @@ class BimpAgent(ComponentAgent):
 
     def simular(self, modelo, fusionado, params=None, run_id=None,
                 timeout=1800, on_progress=None):
-        """Tarea `bimp.simular`. Devuelve el registro final; el log simulado
-        queda en `record["outputs"]["resultado"]`."""
+        """Tarea `prosimos.simular`. Devuelve el registro final; log y
+        estadísticas quedan en `record["outputs"]["resultado"]`."""
         return self.run(
-            "bimp.simular", inputs={"modelo": modelo, "fusionado": fusionado},
+            "prosimos.simular", inputs={"modelo": modelo, "fusionado": fusionado},
             params=params, run_id=run_id, timeout=timeout, on_progress=on_progress,
         )
 
     def explain(self, record):
         if record.get("status") == "exitosa":
             attrs = record.get("attributes") or {}
-            return "Simulación BIMP: %s de %s casos (%s filas)." % (
-                attrs.get("cases_simulated", "?"), attrs.get("total_cases", "?"),
-                attrs.get("rows", "?"),
-            )
+            avisos = record.get("warnings")
+            resumen = "Simulación Prosimos con %s casos completada." % attrs.get("total_cases", "?")
+            if avisos:
+                resumen += " Avisos: %s" % "; ".join(str(a) for a in avisos)
+            return resumen
         error = record.get("error") or {}
-        return "La simulación BIMP no terminó (%s): %s" % (
+        return "La simulación Prosimos no terminó (%s): %s" % (
             record.get("status"), error.get("message", "sin detalle"),
         )

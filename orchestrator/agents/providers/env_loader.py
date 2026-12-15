@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 # Rutas candidatas relativas a la raíz del repositorio (subiendo desde este
-# archivo: orchestrator/agents/ -> raíz).
+# archivo: orchestrator/agents/providers/ -> raíz).
 _RUTAS_ENV = ("infra/local/.env", ".env")
 
 
@@ -24,7 +24,7 @@ def find_env_file(start_dir=None):
     Se busca desde la raíz del repositorio (detectada por la ubicación de
     este archivo). Si se da `start_dir`, también se busca allí.
     """
-    raiz = Path(__file__).resolve().parents[2]  # orchestrator/agents/env_loader.py -> raíz
+    raiz = Path(__file__).resolve().parents[3]
     candidates = []
     if start_dir:
         candidates.append(Path(start_dir) / ".env")

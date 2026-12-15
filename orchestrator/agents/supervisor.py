@@ -15,8 +15,9 @@ Bucle de conversación:
 4. Cuando el proveedor devuelve texto, se lo entrega al usuario como respuesta.
 """
 import json
-from orchestrator.agents.base import AgentError
-from orchestrator.agents.llm_provider import LLMProvider, LLMProviderError
+
+from orchestrator.clients.component import ComponentClientError
+from orchestrator.agents.providers.llm_provider import LLMProvider, LLMProviderError
 from orchestrator.engine.workflow import FlowNode, Workflow, NodeState
 from orchestrator.engine.flows import FLOW_REFERENCE
 from shared.data_access.ids import is_valid_ref
@@ -323,7 +324,7 @@ class Supervisor(object):
                             "error": record.get("error"),
                             "explanation": explanation,
                         }
-                except AgentError as exc:
+                except ComponentClientError as exc:
                     result_payload = {"error": {"code": exc.code, "message": exc.message}}
                 except Exception as exc:
                     result_payload = {"error": {"code": "execution_error", "message": str(exc)}}

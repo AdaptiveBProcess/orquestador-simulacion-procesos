@@ -1,4 +1,4 @@
-"""Tests del SDK base de agentes (fase 8.1).
+"""Tests del cliente HTTP base para servicios de componentes.
 
 Simulan el servicio del runtime con un servidor HTTP local (ThreadingHTTPServer)
 que responde como shared/runtime/http_service.py: POST /tasks (202), GET /tasks/...
@@ -11,7 +11,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from orchestrator.agents.base import AgentError, ComponentAgent
+from orchestrator.clients.component import ComponentClientError, ComponentClient
 
 FICHA_PATH = Path("components/trainer/agent/capabilities.md")
 
@@ -86,12 +86,12 @@ class _FakeService(BaseHTTPRequestHandler):
                                         "artifact_id": "art_20261211T000000Z_01234567"}}
 
 
-class _TrainerAgent(ComponentAgent):
+class _TrainerClient(ComponentClient):
     name = "trainer"
     capabilities_path = FICHA_PATH
 
 
-class BaseAgentTests(unittest.TestCase):
+class ComponentClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), _FakeService)
@@ -107,23 +107,23 @@ class BaseAgentTests(unittest.TestCase):
     def setUp(self):
         _FakeService.tasks = {}
         _FakeService.reject_submit = None
-        self.agent = _TrainerAgent("http://127.0.0.1:%d" % self.port, poll=0.05)
+        self.client = _TrainerClient("http://127.0.0.1:%d" % self.port, poll=0.05)
 
     def test_capabilities_from_service(self):
-        ficha = self.agent.capabilities()
+        ficha = self.client.capabilities()
         self.assertEqual(ficha["tasks"], ["trainer.entrenar"])
-        self.assertTrue(self.agent.has_task("trainer.entrenar"))
-        self.assertFalse(self.agent.has_task("predictor.generar_log"))
+        self.assertTrue(self.client.has_task("trainer.entrenar"))
+        self.assertFalse(self.client.has_task("predictor.generar_log"))
 
     def test_capabilities_fallback_to_markdown(self):
         # Servicio caído: la ficha se toma del .md local del componente.
-        caido = _TrainerAgent("http://127.0.0.1:1")
+        caido = _TrainerClient("http://127.0.0.1:1")
         ficha = caido.capabilities()
         self.assertEqual(ficha["source"], "markdown")
         self.assertIn("trainer.entrenar", ficha["tasks"])
 
     def test_submit_and_run_success(self):
-        record = self.agent.run("trainer.entrenar",
+        record = self.client.run("trainer.entrenar",
                                 inputs={"log": {"run_id": "run_20261211T000000Z_01234567",
                                                 "artifact_id": "art_20261211T000000Z_01234567"}},
                                 params={"max_eval": 1}, timeout=5)
@@ -132,58 +132,58 @@ class BaseAgentTests(unittest.TestCase):
 
     def test_run_reports_progress(self):
         seen = []
-        self.agent.run("trainer.entrenar", timeout=5, on_progress=seen.append)
+        self.client.run("trainer.entrenar", timeout=5, on_progress=seen.append)
         self.assertTrue(any("en ejecución" in m for m in seen), seen)
 
     def test_submit_rejected_raises(self):
         _FakeService.reject_submit = (400, {"error": {"code": "invalid_request",
                                                       "message": "campo desconocido"}})
-        with self.assertRaises(AgentError) as caught:
-            self.agent.run("trainer.entrenar", timeout=5)
+        with self.assertRaises(ComponentClientError) as caught:
+            self.client.run("trainer.entrenar", timeout=5)
         self.assertEqual(caught.exception.code, "submit_rejected")
 
     def test_invalid_ids_rejected_locally(self):
-        with self.assertRaises(AgentError) as caught:
-            self.agent.submit("trainer.entrenar", run_id="run_malo", task_id=None)
+        with self.assertRaises(ComponentClientError) as caught:
+            self.client.submit("trainer.entrenar", run_id="run_malo", task_id=None)
         self.assertEqual(caught.exception.code, "invalid_id")
 
     def test_wait_timeout_keeps_task_running(self):
         _FakeService.tasks["task_20261211T000000Z_01234567"] = {
             "status": "en_ejecucion", "run_id": "run_20261211T000000Z_01234567",
         }
-        with self.assertRaises(AgentError) as caught:
-            self.agent.wait_task("task_20261211T000000Z_01234567", timeout=0.2)
+        with self.assertRaises(ComponentClientError) as caught:
+            self.client.wait_task("task_20261211T000000Z_01234567", timeout=0.2)
         self.assertEqual(caught.exception.code, "wait_timeout")
         # La tarea sigue registrada en el servicio (no se cancela desde el agente).
-        record = self.agent.get_task("task_20261211T000000Z_01234567")
+        record = self.client.get_task("task_20261211T000000Z_01234567")
         self.assertEqual(record["status"], "en_ejecucion")
 
     def test_task_not_found(self):
-        with self.assertRaises(AgentError) as caught:
-            self.agent.get_task("task_20261211T000000Z_ffffffff")
+        with self.assertRaises(ComponentClientError) as caught:
+            self.client.get_task("task_20261211T000000Z_ffffffff")
         self.assertEqual(caught.exception.code, "task_not_found")
 
     def test_tools_generated_from_capabilities(self):
-        tools = self.agent.tools()
+        tools = self.client.tools()
         self.assertIn("trainer.entrenar", tools)
         self.assertEqual(tools["trainer.entrenar"].__name__, "trainer_entrenar")
         record = tools["trainer.entrenar"](timeout=5)
         self.assertEqual(record["status"], "exitosa")
 
     def test_unreachable_service(self):
-        caido = _TrainerAgent("http://127.0.0.1:1")
-        with self.assertRaises(AgentError) as caught:
+        caido = _TrainerClient("http://127.0.0.1:1")
+        with self.assertRaises(ComponentClientError) as caught:
             caido.run("trainer.entrenar", timeout=1)
         self.assertEqual(caught.exception.code, "service_unreachable")
 
     def test_subclass_must_define_name(self):
-        class SinNombre(ComponentAgent):
+        class SinNombre(ComponentClient):
             capabilities_path = FICHA_PATH
-        with self.assertRaises(AgentError):
+        with self.assertRaises(ComponentClientError):
             SinNombre("http://127.0.0.1:%d" % self.port)
 
     def test_health(self):
-        self.assertEqual(self.agent.health()["status"], "ok")
+        self.assertEqual(self.client.health()["status"], "ok")
 
 
 if __name__ == "__main__":

@@ -20,8 +20,8 @@ except ImportError:
     FASTAPI_AVAILABLE = False
     WebSocket = WebSocketDisconnect = BaseModel = Field = None
 
-from orchestrator.agents.llm_provider import LLMProvider, ScriptedProvider
-from orchestrator.agents.registry import AgentRegistry
+from orchestrator.agents.providers.llm_provider import LLMProvider, ScriptedProvider
+from orchestrator.clients.component_registry import ComponentClientRegistry
 from orchestrator.agents.supervisor import Supervisor
 from orchestrator.engine.workflow import NodeState
 

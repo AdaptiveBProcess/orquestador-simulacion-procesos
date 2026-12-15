@@ -145,7 +145,7 @@ class NvidiaProvider(LLMProvider):
     def __init__(self, model="nvidia/nemotron-3.5-bolt-e4b", max_tokens=4096,
                  api_key=None, temperature=0.2):
         import os
-        from orchestrator.agents.env_loader import get_env
+        from orchestrator.agents.providers.env_loader import get_env
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature

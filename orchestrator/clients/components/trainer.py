@@ -1,21 +1,21 @@
-"""Agente del Trainer: cara conversacional de `trainer.entrenar` (fase 8.2).
+"""Cliente del Trainer: integración con `trainer.entrenar`.
 
 Aporta lo que la ficha `components/trainer/agent/capabilities.md` declara:
 validación semántica de entradas y parámetros antes de hablar con el servicio,
 y nombres legibles para el chat. La validación técnica (precondiciones) la hace
-el servicio; el agente solo evita viajes inútiles y da mejores mensajes.
+el servicio; el cliente solo evita viajes inútiles y da mejores mensajes.
 """
 from pathlib import Path
 
-from orchestrator.agents.base import ComponentAgent
+from orchestrator.clients.component import ComponentClient
 
-FICHA = Path(__file__).resolve().parents[2] / "components" / "trainer" / "agent" / "capabilities.md"
+FICHA = Path(__file__).resolve().parents[3] / "components" / "trainer" / "agent" / "capabilities.md"
 
 MODEL_FAMILIES = ("lstm", "gru", "lstm_cx", "gru_cx")
 EMBEDDING_EVENT_COUNT = 1024
 
 
-class TrainerAgent(ComponentAgent):
+class TrainerClient(ComponentClient):
     name = "trainer"
     capabilities_path = FICHA
 

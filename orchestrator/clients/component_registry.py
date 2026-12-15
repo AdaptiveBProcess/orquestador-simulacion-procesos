@@ -1,32 +1,30 @@
-"""Registro de agentes: el "manejador de servicios" del diagrama (fase 8.3).
+"""Registro de clientes HTTP para los servicios de componentes.
 
 Localiza los agentes de componente por nombre, les asigna su URL y expone:
 
-- `AgentRegistry.get(nombre)` -> agente listo para usar.
-- `AgentRegistry.available()` -> qué servicios responden `/health` ahora mismo.
-- `AgentRegistry.tools()` -> catálogo unificado de tareas de todos los agentes
+- `ComponentClientRegistry.get(nombre)` -> cliente listo para usar.
+- `ComponentClientRegistry.available()` -> qué servicios responden `/health` ahora mismo.
+- `ComponentClientRegistry.tools()` -> catálogo unificado de tareas disponibles
   vivos, en forma de herramientas ("tools") para el supervisor LLM (8.4).
-- `AgentRegistry.call(task, inputs=..., params=...)` -> despacha cualquier
-  tarea `component.tarea` al agente que le corresponda.
+- `ComponentClientRegistry.call(task, inputs=..., params=...)` -> despacha cualquier
+  tarea `component.tarea` al cliente que le corresponda.
 
 Las URLs por defecto son las de la composición local (`infra/local/
 docker-compose.yml`): un servicio por componente en los puertos 8001-8009.
 El registro no mantiene estado de las corridas: eso es del supervisor y del
 motor de flujos (8.4/8.5).
 """
-from pathlib import Path
-
-from orchestrator.agents.base import AgentError
-from orchestrator.agents.bimp import BimpAgent
-from orchestrator.agents.declarative import DeclarativeAgent
-from orchestrator.agents.merger import MergerAgent
-from orchestrator.agents.predictor import PredictorAgent
-from orchestrator.agents.prosimos import ProsimosAgent
-from orchestrator.agents.simod import SimodAgent
-from orchestrator.agents.trainer import TrainerAgent
+from orchestrator.clients.component import ComponentClientError
+from orchestrator.clients.components.bimp import BimpClient
+from orchestrator.clients.components.declarative import DeclarativeClient
+from orchestrator.clients.components.merger import MergerClient
+from orchestrator.clients.components.predictor import PredictorClient
+from orchestrator.clients.components.prosimos import ProsimosClient
+from orchestrator.clients.components.simod import SimodClient
+from orchestrator.clients.components.trainer import TrainerClient
 
 # Puertos de la composición local (infra/local/docker-compose.yml):
-# 8001-8002 son los servicios de ejemplo (producer/consumer), sin agente.
+# 8001-8002 son los servicios de ejemplo (producer/consumer).
 DEFAULT_URLS = {
     "simod": "http://127.0.0.1:8003",
     "prosimos": "http://127.0.0.1:8004",
@@ -37,26 +35,26 @@ DEFAULT_URLS = {
     "trainer": "http://127.0.0.1:8009",
 }
 
-AGENT_CLASSES = {
-    "simod": SimodAgent,
-    "prosimos": ProsimosAgent,
-    "merger": MergerAgent,
-    "bimp": BimpAgent,
-    "declarative": DeclarativeAgent,
-    "predictor": PredictorAgent,
-    "trainer": TrainerAgent,
+COMPONENT_CLIENTS = {
+    "simod": SimodClient,
+    "prosimos": ProsimosClient,
+    "merger": MergerClient,
+    "bimp": BimpClient,
+    "declarative": DeclarativeClient,
+    "predictor": PredictorClient,
+    "trainer": TrainerClient,
 }
 
 
-class AgentRegistry(object):
-    """Catálogo de agentes de componente.
+class ComponentClientRegistry(object):
+    """Catálogo de clientes HTTP de componentes.
 
     Uso:
 
-        registry = AgentRegistry()                      # URLs por defecto
-        registry = AgentRegistry({"trainer": "http://host:8009"})
+        registry = ComponentClientRegistry()            # URLs por defecto
+        registry = ComponentClientRegistry({"trainer": "http://host:8009"})
 
-        agente = registry.get("trainer")                # TrainerAgent
+        client = registry.get("trainer")                # TrainerClient
         registry.available()                            # {"trainer": {...}, ...}
         registro = registry.call("predictor.generar_log", inputs={...})
         tools = registry.tools()                        # para el supervisor LLM
@@ -65,36 +63,36 @@ class AgentRegistry(object):
     def __init__(self, urls=None):
         self._urls = dict(DEFAULT_URLS)
         if urls:
-            unknown = set(urls) - set(AGENT_CLASSES)
+            unknown = set(urls) - set(COMPONENT_CLIENTS)
             if unknown:
-                raise AgentError(
+                raise ComponentClientError(
                     "unknown_component",
-                    "no hay agente para: %s (componentes conocidos: %s)"
-                    % (", ".join(sorted(unknown)), ", ".join(sorted(AGENT_CLASSES))),
+                    "no hay cliente para: %s (componentes conocidos: %s)"
+                    % (", ".join(sorted(unknown)), ", ".join(sorted(COMPONENT_CLIENTS))),
                 )
             self._urls.update(urls)
-        self._agents = {}
+        self._clients = {}
 
-    # ---- agentes ------------------------------------------------------------
+    # ---- clientes -----------------------------------------------------------
 
     def get(self, name):
-        """Agente del componente `name`, cacheado."""
-        if name in self._agents:
-            return self._agents[name]
-        cls = AGENT_CLASSES.get(name)
+        """Cliente del componente `name`, cacheado."""
+        if name in self._clients:
+            return self._clients[name]
+        cls = COMPONENT_CLIENTS.get(name)
         if cls is None:
-            raise AgentError(
+            raise ComponentClientError(
                 "unknown_component",
-                "no hay agente para %r (componentes conocidos: %s)"
-                % (name, ", ".join(sorted(AGENT_CLASSES))),
+                "no hay cliente para %r (componentes conocidos: %s)"
+                % (name, ", ".join(sorted(COMPONENT_CLIENTS))),
             )
-        agent = cls(self._urls[name])
-        self._agents[name] = agent
-        return agent
+        client = cls(self._urls[name])
+        self._clients[name] = client
+        return client
 
     def names(self):
         """Componentes que tiene el registro."""
-        return sorted(AGENT_CLASSES)
+        return sorted(COMPONENT_CLIENTS)
 
     # ---- salud --------------------------------------------------------------
 
@@ -109,33 +107,33 @@ class AgentRegistry(object):
 
     def require(self, name):
         """Como get(), pero falla si el servicio no responde /health."""
-        agent = self.get(name)
-        if agent.health() is None:
-            raise AgentError(
+        client = self.get(name)
+        if client.health() is None:
+            raise ComponentClientError(
                 "service_unreachable",
                 "el servicio %s no responde en %s" % (name, self._urls[name]),
             )
-        return agent
+        return client
 
     # ---- despacho ------------------------------------------------------------
 
     def call(self, task, inputs=None, params=None, run_id=None,
              timeout=3600, retry_of=None, on_progress=None):
-        """Envía una tarea `component.tarea` al agente correspondiente.
+        """Envía una tarea `component.tarea` al cliente correspondiente.
 
         Conveniencia para el supervisor: un solo punto que sabe a quién llamar.
         """
         component, _, task_name = task.partition(".")
         if not task_name:
-            raise AgentError("invalid_task", "la tarea debe ser `component.tarea`: %r" % task)
-        agent = self.get(component)
-        if not agent.has_task(task):
-            raise AgentError(
+            raise ComponentClientError("invalid_task", "la tarea debe ser `component.tarea`: %r" % task)
+        client = self.get(component)
+        if not client.has_task(task):
+            raise ComponentClientError(
                 "unknown_task",
                 "el componente %s no declara la tarea %s" % (component, task),
             )
-        return agent.run(task, inputs=inputs, params=params, run_id=run_id,
-                         timeout=timeout, retry_of=retry_of, on_progress=on_progress)
+        return client.run(task, inputs=inputs, params=params, run_id=run_id,
+                          timeout=timeout, retry_of=retry_of, on_progress=on_progress)
 
     # ---- catálogo de tools ----------------------------------------------------
 
@@ -152,7 +150,7 @@ class AgentRegistry(object):
         for name in names:
             try:
                 tools.update(self.get(name).tools())
-            except AgentError:
+            except ComponentClientError:
                 continue  # sin capacidades (ni servicio ni ficha): se omite
         return tools
 
@@ -166,7 +164,7 @@ class AgentRegistry(object):
         for name in names:
             try:
                 ficha = self.get(name).capabilities()
-            except AgentError:
+            except ComponentClientError:
                 continue
             description = ""
             if isinstance(ficha, dict):

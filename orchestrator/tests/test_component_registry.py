@@ -1,4 +1,4 @@
-"""Tests del registro de agentes (fase 8.3).
+"""Tests del registro de clientes de componentes.
 
 Un servidor HTTP local por componente, en puertos efímeros; el registro se
 configura con esas URLs. Cada "servicio" responde /health, /capabilities y
@@ -9,9 +9,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from orchestrator.agents.base import AgentError
-from orchestrator.agents.registry import AgentRegistry, DEFAULT_URLS, AGENT_CLASSES
-from orchestrator.agents.trainer import TrainerAgent
+from orchestrator.clients.component import ComponentClientError
+from orchestrator.clients.component_registry import ComponentClientRegistry, DEFAULT_URLS, COMPONENT_CLIENTS
+from orchestrator.clients.components.trainer import TrainerClient
 
 FICHAS = {
     "trainer": ["trainer.entrenar"],
@@ -87,7 +87,7 @@ class RegistryTests(unittest.TestCase):
     def setUpClass(cls):
         cls.servers = {}
         cls.urls = {}
-        for name in sorted(AGENT_CLASSES):
+        for name in sorted(COMPONENT_CLIENTS):
             server = _FakeService()
             server.component = name
             cls.servers[name] = server
@@ -106,31 +106,31 @@ class RegistryTests(unittest.TestCase):
     def setUp(self):
         for server in self.servers.values():
             server.caido = False
-        self.registry = AgentRegistry(urls=dict(self.urls))
+        self.registry = ComponentClientRegistry(urls=dict(self.urls))
 
     # ---- localización ---------------------------------------------------------
 
-    def test_get_devuelve_agente_del_componente(self):
-        self.assertIsInstance(self.registry.get("trainer"), TrainerAgent)
+    def test_get_devuelve_cliente_del_componente(self):
+        self.assertIsInstance(self.registry.get("trainer"), TrainerClient)
 
     def test_get_cachea(self):
         self.assertIs(self.registry.get("bimp"), self.registry.get("bimp"))
 
     def test_get_componente_desconocido(self):
-        with self.assertRaises(AgentError) as caught:
+        with self.assertRaises(ComponentClientError) as caught:
             self.registry.get("chatgpt")
         self.assertEqual(caught.exception.code, "unknown_component")
 
     def test_urls_desconocidas_rechazadas(self):
-        with self.assertRaises(AgentError):
-            AgentRegistry(urls={"no_existe": "http://x:1"})
+        with self.assertRaises(ComponentClientError):
+            ComponentClientRegistry(urls={"no_existe": "http://x:1"})
 
     def test_default_urls_cubren_los_siete(self):
-        self.assertEqual(set(DEFAULT_URLS), set(AGENT_CLASSES))
+        self.assertEqual(set(DEFAULT_URLS), set(COMPONENT_CLIENTS))
         self.assertEqual(len(DEFAULT_URLS), 7)
 
     def test_names(self):
-        self.assertEqual(set(self.registry.names()), set(AGENT_CLASSES))
+        self.assertEqual(set(self.registry.names()), set(COMPONENT_CLIENTS))
 
     # ---- salud ------------------------------------------------------------------
 
@@ -147,7 +147,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_require_falla_si_caido(self):
         self.servers["trainer"].caido = True
-        with self.assertRaises(AgentError) as caught:
+        with self.assertRaises(ComponentClientError) as caught:
             self.registry.require("trainer")
         self.assertEqual(caught.exception.code, "service_unreachable")
 
@@ -164,19 +164,19 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(record["task"], "trainer.entrenar")
 
     def test_call_rechaza_tarea_desconocida(self):
-        with self.assertRaises(AgentError) as caught:
+        with self.assertRaises(ComponentClientError) as caught:
             self.registry.call("trainer.no_existe")
         self.assertEqual(caught.exception.code, "unknown_task")
 
     def test_call_rechaza_tarea_sin_punto(self):
-        with self.assertRaises(AgentError) as caught:
+        with self.assertRaises(ComponentClientError) as caught:
             self.registry.call("entrenar")
         self.assertEqual(caught.exception.code, "invalid_task")
 
     def test_has_task_via_registry(self):
-        agent = self.registry.get("simod")
-        self.assertTrue(agent.has_task("simod.descubrir_asis"))
-        self.assertFalse(agent.has_task("simod.entrenar"))
+        client = self.registry.get("simod")
+        self.assertTrue(client.has_task("simod.descubrir_asis"))
+        self.assertFalse(client.has_task("simod.entrenar"))
 
     # ---- catálogo de tools -----------------------------------------------------------
 

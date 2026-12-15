@@ -1,4 +1,4 @@
-"""Tests del cargador de .env (orchestrator/agents/env_loader.py).
+"""Tests del cargador de .env (orchestrator/agents/providers/env_loader.py).
 
 Sin red, sin archivos reales del repositorio: usa archivos temporales.
 """
@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from orchestrator.agents import env_loader
-from orchestrator.agents.env_loader import (
+from orchestrator.agents.providers import env_loader
+from orchestrator.agents.providers.env_loader import (
     find_env_file, get_env, load_env, parse_env_file,
 )
 
@@ -134,7 +134,7 @@ class NvidiaProviderEnvIntegrationTests(unittest.TestCase):
     """La API key del NvidiaProvider se lee del .env cuando no se pasa directa."""
 
     def test_api_key_desde_env_file(self):
-        from orchestrator.agents.llm_provider import NvidiaProvider
+        from orchestrator.agents.providers.llm_provider import NvidiaProvider
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / ".env"
             path.write_text("NVIDIA_API_KEY=nvapi-desde-env\n", encoding="utf-8")
@@ -147,7 +147,7 @@ class NvidiaProviderEnvIntegrationTests(unittest.TestCase):
                     self.assertEqual(proveedor.api_key, "nvapi-desde-env")
 
     def test_argumento_gana_sobre_env(self):
-        from orchestrator.agents.llm_provider import NvidiaProvider
+        from orchestrator.agents.providers.llm_provider import NvidiaProvider
         with mock.patch.dict(os.environ, {"NVIDIA_API_KEY": "nvapi-entorno"}):
             proveedor = NvidiaProvider(api_key="nvapi-directo")
             self.assertEqual(proveedor.api_key, "nvapi-directo")

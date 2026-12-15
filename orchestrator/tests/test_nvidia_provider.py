@@ -11,7 +11,7 @@ import types
 import unittest
 from unittest import mock
 
-from orchestrator.agents.llm_provider import (
+from orchestrator.agents.providers.llm_provider import (
     LLMProvider, LLMProviderError, LLMReply, NvidiaProvider,
 )
 
@@ -73,7 +73,7 @@ class NvidiaProviderConstructorTests(unittest.TestCase):
         self.assertEqual(proveedor.model, "nvidia/nemotron-3.5-super-vl-120b-a12b")
 
     def test_sin_api_key_lanza_error_al_completar(self):
-        import orchestrator.agents.env_loader as env_mod
+        import orchestrator.agents.providers.env_loader as env_mod
         with mock.patch.object(env_mod, "get_env", return_value=None):
             _install_openai_stub()
             with self.assertRaises(LLMProviderError) as ctx:
@@ -84,7 +84,7 @@ class NvidiaProviderConstructorTests(unittest.TestCase):
 class NvidiaProviderCompleteTests(unittest.TestCase):
     def _run(self, response, messages, tools):
         _install_openai_stub()
-        from orchestrator.agents.llm_provider import NvidiaProvider as NP
+        from orchestrator.agents.providers.llm_provider import NvidiaProvider as NP
         fake_client = mock.MagicMock()
         create_mock = mock.MagicMock(return_value=response)
         fake_client.chat.completions.create = create_mock
@@ -155,7 +155,7 @@ class NvidiaProviderCompleteTests(unittest.TestCase):
 
 class NvidiaProviderPackagingTests(unittest.TestCase):
     def test_sin_paquete_openai_da_error_claro(self):
-        from orchestrator.agents import llm_provider as lp_mod
+        from orchestrator.agents.providers import llm_provider as lp_mod
         saved = sys.modules.pop("openai", None)
         try:
             with self.assertRaises(LLMProviderError) as ctx:
