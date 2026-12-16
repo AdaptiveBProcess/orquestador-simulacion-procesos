@@ -8,6 +8,7 @@ Pasos: 1) incrustar la información de simulación en el BPMN; 2) ejecutar el mo
 """
 import json
 import os
+import re
 import shlex
 import shutil
 import xml.etree.ElementTree as ET
@@ -139,8 +140,24 @@ def _simulate(ctx):
     # 3. El código 0 no prueba nada: el éxito se decide por el contenido del CSV
     exists, rows, cases = bimp_runner.inspect_csv(csv_path)
     if not exists:
+        details = log_tail(engine_log)
+        cycle_limit = re.search(
+            r"maximum allowed cycle time exceeded,\s*maximum is\s*([0-9]+(?:\.[0-9]+)?)\s*days?",
+            details,
+            re.IGNORECASE,
+        )
+        partial = _partial(ctx, result_dir, engine_log)
+        if cycle_limit:
+            raise TaskFailure(
+                "cycle_time_exceeded",
+                "BIMP superó su límite interno de tiempo de ciclo (%s días) y no produjo el CSV. "
+                "Revisa los ciclos y probabilidades del BPMN TO-BE, además de la distribución "
+                "y el calendario de llegadas. El modelo no se modificó automáticamente. "
+                "Log del motor: %s" % (cycle_limit.group(1), details),
+                outputs=partial,
+            )
         raise TaskFailure("missing_output", "BIMP terminó con código 0 pero no produjo el CSV de resultado: %s"
-                          % log_tail(engine_log), outputs=_partial(ctx, result_dir, engine_log))
+                          % details, outputs=partial)
     if rows == 0:
         raise TaskFailure("empty_output", "BIMP terminó con código 0 pero el CSV solo tiene la cabecera (ningún caso): %s"
                           % log_tail(engine_log), outputs=_partial(ctx, result_dir, engine_log))

@@ -42,3 +42,22 @@ $rx.status; $rx.error.code; $rx.error.message
 ```
 
 Si el modelo real usa gamma o uniform, esa prueba saldrá exitosa también (el original no fallaba con ellos). Si usa expon o norm, saldrá fallida con missing_output y la causa. Eso mismo dice qué distribución tiene el modelo.
+
+### Si la tarea termina con `cycle_time_exceeded`
+
+Ese código significa que el log de BIMP informó que el tiempo de ciclo simulado superó el límite interno del motor (actualmente, 1095 días); no es un error de la meta declarativa ni de la DAG. La tarea conserva como salidas parciales el log del motor (`bimp.log`) y el BPMN preparado (`modelo_bimp`).
+
+1. Descarga/inspecciona esas salidas para confirmar la excepción y revisar el modelo que recibió BIMP.
+2. Revisa ciclos del BPMN TO-BE y sus probabilidades de salida, además de la distribución y el calendario de llegadas del modelo fusionado.
+3. Corrige el modelo o los parámetros en su componente de origen y vuelve a ejecutar `bimp.simular`. No se recomienda reintentar sin cambios ni ajustar automáticamente ciclos o distribuciones: podría cambiar el comportamiento que se está midiendo.
+
+Con el registro de tarea `$rb`, consulta el log y lista el BPMN preparado así:
+
+```
+$logRef = $rb.outputs.resultado
+$bpmnRef = $rb.outputs.modelo_bimp
+dc exec bimp cat "/data/store/$($logRef.run_id)/artifacts/$($logRef.artifact_id)/data/bimp.log"
+dc exec bimp ls "/data/store/$($bpmnRef.run_id)/artifacts/$($bpmnRef.artifact_id)/data"
+```
+
+`total_cases` se puede reducir para una prueba diagnóstica, pero no corrige por sí mismo un ciclo o una escala temporal inválida.

@@ -24,6 +24,7 @@
 
 ## Verificación del éxito
 El motor devuelve código 0 aunque falle. El éxito se decide por el CSV: sin CSV, `missing_output`; solo cabecera, `empty_output`. Código distinto de 0: `bimp_failed`. Tiempo límite: `timeout`. Error al preparar el BPMN: `embed_failed`.
+- Si el log informa `Maximum allowed cycle time exceeded`, la tarea queda como `cycle_time_exceeded` y conserva `bimp.log` y el BPMN preparado como salidas parciales. El adaptador no recorta ciclos ni cambia parámetros automáticamente porque eso alteraría el modelo.
 - Apagado del servicio (SIGTERM): el proceso hijo se termina de inmediato (3 s + 2 s), la tarea queda `fallida` con código `interrupted` y `retryable=True` (D39).
 
 ## Límites conocidos
