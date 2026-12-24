@@ -20,7 +20,7 @@ Antes de iniciar se puede configurar el servicios de almacenamiento:
 Uso desde la raíz, con Docker Compose disponible:
 
     docker compose -f infra/local/docker-compose.yml up --build -d declarative trainer predictor simod merger prosimos bimp <- En local
-    python scripts/demo_full_pipeline.py
+    python scripts/e2e/demo_full_pipeline.py
 
 Para parar los contendores:
 
@@ -29,7 +29,7 @@ Para parar los contendores:
 
 Para una corrida corta de entrenamiento: `--max-eval 1`. Opciones adicionales:
 `--pausa`, `--log`, `--config`, `--regla`, `--variacion`, `--casos`,
-`--procesos`, `--salida` y `--no-copiar`.
+`--procesos`, `--rp-sim`, `--epochs`, `--l-size`, `--salida` y `--no-copiar`.
 """
 import argparse
 import itertools
@@ -349,6 +349,9 @@ def build_steps(args, log_name, include_training=True):
             "params": {
                 "model_family": args.model_family,
                 "max_eval": args.max_eval,
+                "rp_sim": args.rp_sim,
+                "epochs": args.epochs,
+                "l_size": args.l_size,
                 "timeout_segundos": args.timeout_entrenamiento,
             },
             "outputs": {
@@ -465,6 +468,10 @@ def parse_args(default_output="demo_resultados/full_pipeline", description=None)
     parser.add_argument("--variacion", default="=1", help="meta de cumplimiento de Declarative, por ejemplo =1")
     parser.add_argument("--model-family", default="lstm", choices=("lstm", "gru", "lstm_cx", "gru_cx"))
     parser.add_argument("--max-eval", type=int, default=10, help="evaluaciones del Trainer; usa 1 para una prueba corta")
+    parser.add_argument("--rp-sim", type=float, default=0.85, help="umbral de similitud de recursos")
+    parser.add_argument("--epochs", type=int, default=200, help="épocas por evaluación del Trainer")
+    parser.add_argument("--l-size", type=int, nargs="+", default=[50, 100],
+                        help="tamaños candidatos de las capas LSTM (por ejemplo: --l-size 100)")
     parser.add_argument("--variante", default="Rules Based Random Choice",
                         choices=("Random Choice", "Arg Max", "Rules Based Random Choice", "Rules Based Arg Max"))
     parser.add_argument("--procesos", type=int, default=2, help="procesos de predicción")
@@ -533,8 +540,11 @@ def main(pretrained_model=None, default_output="demo_resultados/full_pipeline"):
         except FlowError as exc:
             ui.error(str(exc))
             return 2
-    if (model_folder is None and args.max_eval < 1) or args.procesos < 1 or args.casos < 1:
-        ui.error("--procesos y --casos deben ser mayores que cero; --max-eval también debe serlo al entrenar.")
+    if (model_folder is None and (
+        args.max_eval < 1 or args.epochs < 1 or not args.l_size
+        or any(size < 1 for size in args.l_size) or not 0 <= args.rp_sim <= 1
+    )) or args.procesos < 1 or args.casos < 1:
+        ui.error("--procesos y --casos deben ser mayores que cero; los parámetros de entrenamiento deben ser válidos.")
         return 2
     timeouts = [args.timeout_prediccion, args.timeout_simod, args.timeout_simulacion]
     if model_folder is None:

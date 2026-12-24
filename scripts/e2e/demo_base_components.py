@@ -17,7 +17,7 @@ Uso, desde la raíz del repo y con los servicios levantados:
 
     docker compose -f infra/local/docker-compose.yml up -d simod prosimos merger bimp   <- levanta los servicios para local
     docker compose -f infra/local/docker-compose.yml ps
-    python scripts/demo_base_components.py
+    python scripts/e2e/demo_base_components.py
 
 Para parar los contendores:
 

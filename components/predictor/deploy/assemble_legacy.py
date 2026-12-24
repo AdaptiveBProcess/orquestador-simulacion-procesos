@@ -13,6 +13,11 @@ original cambia, el ensamblado falla en lugar de aplicar algo distinto):
        con 8 procesos en 16 GB se agotó la memoria).
   P2   con meta de cumplimiento del 100%, sigue agregando trazas que cumplen hasta el tamaño pedido
        (el original se detenía al llegar la proporción a 1 y dejaba el log casi vacío).
+Parche sobre model_prediction/model_predictor.py (misma regla de texto EXACTO):
+  P3   en export_predictions, pd.to_datetime recibe format='mixed' al convertir start_timestamp y
+       end_timestamp. Con pandas 2.x, to_datetime infiere el formato de la primera fila y falla si otra
+       fila no lo cumple (por ejemplo, con y sin fracción de segundo: ValueError "doesn't match format
+       '%Y-%m-%d %H:%M:%S.%f'"). Cada una de las dos conversiones aparece 2 veces en el original.
 Solo biblioteca estándar. --skip-patches existe únicamente para comparar con el comportamiento original.
 """
 import argparse
@@ -35,11 +40,17 @@ P2_NEW = (
     "                        )\n"
     "                    ):\n"
 )
+# P3: se busca la llamada sin la indentación ni el resto de la línea, para no depender de ellos.
+P3_START_OLD = "pd.to_datetime(final_log['start_timestamp'].str.replace('UTC', ''))"
+P3_START_NEW = "pd.to_datetime(final_log['start_timestamp'].str.replace('UTC', ''), format='mixed')"
+P3_END_OLD = "pd.to_datetime(final_log['end_timestamp'].str.replace('UTC', ''))"
+P3_END_NEW = "pd.to_datetime(final_log['end_timestamp'].str.replace('UTC', ''), format='mixed')"
 
 
-def patch_predictor(path):
+def apply_patches(path, patches):
+    """Aplica reemplazos de texto exacto; cada uno debe aparecer exactamente `expected` veces."""
     text = Path(path).read_text(encoding="utf-8")
-    for name, old, new, expected in (("P1'", P1_OLD, P1_NEW, 2), ("P2", P2_OLD, P2_NEW, 1)):
+    for name, old, new, expected in patches:
         found = text.count(old)
         if found != expected:
             sys.exit("El parche %s no coincide con el código original: se esperaban %d aparición(es) y hay %d en %s. "
@@ -47,6 +58,17 @@ def patch_predictor(path):
         text = text.replace(old, new)
     with open(str(path), "w", encoding="utf-8", newline="\n") as patched:
         patched.write(text)
+
+
+def patch_predictor(path):
+    apply_patches(path, (("P1'", P1_OLD, P1_NEW, 2), ("P2", P2_OLD, P2_NEW, 1)))
+
+
+def patch_model_predictor(path):
+    apply_patches(path, (
+        ("P3 (start_timestamp)", P3_START_OLD, P3_START_NEW, 2),
+        ("P3 (end_timestamp)", P3_END_OLD, P3_END_NEW, 2),
+    ))
 
 
 def main():
@@ -70,7 +92,8 @@ def main():
     shutil.copyfile(str(shim), str(dest / "support_modules" / "traces_evaluation.py"))
     if not args.skip_patches:
         patch_predictor(dest / "GenerativeLSTM" / "model_prediction" / "event_log_predictor.py")
-    print("Código original ensamblado en %s%s" % (dest, " (SIN parches)" if args.skip_patches else " (con parches P1' y P2)"))
+        patch_model_predictor(dest / "GenerativeLSTM" / "model_prediction" / "model_predictor.py")
+    print("Código original ensamblado en %s%s" % (dest, " (SIN parches)" if args.skip_patches else " (con parches P1', P2 y P3)"))
 
 
 if __name__ == "__main__":

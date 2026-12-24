@@ -16,7 +16,7 @@ Antes de iniciar se puede configurar el servicios de almacenamiento:
 Uso con los servicios activos (Trainer no es necesario):
 
     docker compose -f infra/local/docker-compose.yml up --build -d declarative predictor simod merger prosimos bimp
-    python scripts/demo_full_pipeline_pretrained.py
+    python scripts/e2e/demo_full_pipeline_pretrained.py
 
 Para parar los contendores:
 
